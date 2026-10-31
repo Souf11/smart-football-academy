@@ -17,6 +17,7 @@ logs/
 *.rar
 
 # Maven
+.tools/
 target/
 pom.xml.tag
 pom.xml.releaseBackup

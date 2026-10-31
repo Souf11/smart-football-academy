@@ -1,8 +1,26 @@
 spring:
   application:
     name: training-match-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:19032/training_match_db}
+    username: ${DB_USERNAME:training_user}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${JWT_ISSUER_URI:http://localhost:19090/realms/smart-football-realm}
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:19090/realms/smart-football-realm/protocol/openid-connect/certs}
 server:
-  port: 8080
+  port: ${SERVER_PORT:8080}
+app:
+  security:
+    audience: ${JWT_AUDIENCE:sfa-backend}
+  academy-service-url: ${ACADEMY_SERVICE_URL:http://localhost:19081}
 management:
   endpoints:
     web:
@@ -10,4 +28,7 @@ management:
         include: health,info,prometheus
   endpoint:
     health:
-      show-details: always
+      show-details: when_authorized
+      roles: ADMIN
+      probes:
+        enabled: true

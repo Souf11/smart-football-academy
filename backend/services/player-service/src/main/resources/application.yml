@@ -1,13 +1,37 @@
+server:
+  port: ${SERVER_PORT:8080}
 spring:
   application:
     name: player-service
-server:
-  port: 8080
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:19032/player_db}
+    username: ${DB_USERNAME:player_user}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${JWT_ISSUER_URI:http://localhost:19090/realms/smart-football-realm}
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:19090/realms/smart-football-realm/protocol/openid-connect/certs}
+app:
+  security:
+    audience: ${JWT_AUDIENCE:sfa-backend}
+  services:
+    academy-url: ${ACADEMY_SERVICE_URL:http://localhost:19081}
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,prometheus
+        include: health,info
   endpoint:
     health:
-      show-details: always
+      show-details: when_authorized
+      roles: ADMIN
+      probes:
+        enabled: true

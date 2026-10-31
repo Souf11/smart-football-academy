@@ -1,0 +1,181 @@
+name: sfa-backend
+
+x-app: &app
+  restart: unless-stopped
+  mem_limit: 512m
+  healthcheck:
+    test: ["CMD-SHELL", "wget -q -O - http://localhost:8080/actuator/health/readiness > /dev/null"]
+    interval: 15s
+    timeout: 5s
+    retries: 12
+    start_period: 90s
+
+x-jwt: &jwt
+  JWT_ISSUER_URI: http://localhost:19090/realms/smart-football-realm
+  JWT_JWK_SET_URI: http://keycloak:8080/realms/smart-football-realm/protocol/openid-connect/certs
+  JWT_AUDIENCE: sfa-backend
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run python scripts/init_local.py first}
+      ACADEMY_DB_PASSWORD: ${ACADEMY_DB_PASSWORD:?Required}
+      PLAYER_DB_PASSWORD: ${PLAYER_DB_PASSWORD:?Required}
+      TRAINING_DB_PASSWORD: ${TRAINING_DB_PASSWORD:?Required}
+      VIDEO_DB_PASSWORD: ${VIDEO_DB_PASSWORD:?Required}
+      ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:?Required}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Required}
+    ports: ["127.0.0.1:19032:5432"]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-databases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.7
+    command: ["start-dev", "--import-realm"]
+    mem_limit: 768m
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:?Required}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Required}
+      KC_HOSTNAME: http://localhost:19090
+      KC_HEALTH_ENABLED: "true"
+      KC_HTTP_ENABLED: "true"
+    ports: ["127.0.0.1:19090:8080"]
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+      - ./docker/keycloak:/opt/keycloak/data/import:ro
+
+  api-gateway:
+    <<: *app
+    build:
+      context: .
+      dockerfile: services/api-gateway/Dockerfile
+    ports: ["127.0.0.1:19080:8080"]
+    environment:
+      <<: *jwt
+      ACADEMY_SERVICE_URL: http://academy-service:8080
+      PLAYER_SERVICE_URL: http://player-service:8080
+      TRAINING_SERVICE_URL: http://training-match-service:8080
+      VIDEO_SERVICE_URL: http://video-service:8080
+      ANALYTICS_SERVICE_URL: http://analytics-service:8080
+      NOTIFICATION_SERVICE_URL: http://notification-service:8080
+    depends_on: [keycloak]
+
+  academy-service:
+    <<: *app
+    build:
+      context: .
+      dockerfile: services/academy-service/Dockerfile
+    ports: ["127.0.0.1:19081:8080"]
+    environment:
+      <<: *jwt
+      DB_URL: jdbc:postgresql://postgres:5432/academy_db
+      DB_USERNAME: academy_user
+      DB_PASSWORD: ${ACADEMY_DB_PASSWORD:?Required}
+      ACADEMY_SERVICE_URL: http://academy-service:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+
+  player-service:
+    <<: *app
+    build:
+      context: .
+      dockerfile: services/player-service/Dockerfile
+    ports: ["127.0.0.1:19082:8080"]
+    environment:
+      <<: *jwt
+      DB_URL: jdbc:postgresql://postgres:5432/player_db
+      DB_USERNAME: player_user
+      DB_PASSWORD: ${PLAYER_DB_PASSWORD:?Required}
+      ACADEMY_SERVICE_URL: http://academy-service:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+
+  training-match-service:
+    <<: *app
+    build:
+      context: .
+      dockerfile: services/training-match-service/Dockerfile
+    ports: ["127.0.0.1:19083:8080"]
+    environment:
+      <<: *jwt
+      DB_URL: jdbc:postgresql://postgres:5432/training_match_db
+      DB_USERNAME: training_user
+      DB_PASSWORD: ${TRAINING_DB_PASSWORD:?Required}
+      ACADEMY_SERVICE_URL: http://academy-service:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+
+  video-service:
+    <<: *app
+    build:
+      context: .
+      dockerfile: services/video-service/Dockerfile
+    ports: ["127.0.0.1:19084:8080"]
+    environment:
+      <<: *jwt
+      DB_URL: jdbc:postgresql://postgres:5432/video_db
+      DB_USERNAME: video_user
+      DB_PASSWORD: ${VIDEO_DB_PASSWORD:?Required}
+      ACADEMY_SERVICE_URL: http://academy-service:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+
+  analytics-service:
+    <<: *app
+    build:
+      context: .
+      dockerfile: services/analytics-service/Dockerfile
+    ports: ["127.0.0.1:19085:8080"]
+    environment:
+      <<: *jwt
+      DB_URL: jdbc:postgresql://postgres:5432/analytics_db
+      DB_USERNAME: analytics_user
+      DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:?Required}
+      ACADEMY_SERVICE_URL: http://academy-service:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+
+  notification-service:
+    <<: *app
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    ports: ["127.0.0.1:19086:8080"]
+    environment:
+      <<: *jwt
+      DB_URL: jdbc:postgresql://postgres:5432/notification_db
+      DB_USERNAME: notification_user
+      DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Required}
+      ACADEMY_SERVICE_URL: http://academy-service:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+
+volumes:
+  postgres-data:
+  keycloak-data:

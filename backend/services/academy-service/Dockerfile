@@ -1,6 +1,12 @@
+FROM maven:3.9.11-eclipse-temurin-21 AS build
+WORKDIR /build
+COPY . .
+RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -pl services/academy-service -am package -DskipTests
+
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-ARG JAR_FILE=services/academy-service/target/*.jar
-COPY $JAR_FILE app.jar
+RUN addgroup -S app && adduser -S app -G app
+COPY --from=build --chown=app:app /build/services/academy-service/target/academy-service-1.0.0-SNAPSHOT.jar app.jar
+USER app
 EXPOSE 8080
-ENTRYPOINT ["java", "-Djava.security.egd=file:/dev/./urandom", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=65", "-jar", "app.jar"]
