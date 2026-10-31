@@ -15,3 +15,4 @@ data:
   KEYCLOAK_ISSUER_URI: "http://keycloak:8080/realms/smart-football-realm"
   MINIO_ENDPOINT: "http://minio:9000"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger:4317"
+

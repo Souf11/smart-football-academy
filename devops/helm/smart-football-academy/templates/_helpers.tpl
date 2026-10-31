@@ -25,3 +25,4 @@ helm.sh/chart: {{ include "smart-football-academy.name" . }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 app.kubernetes.io/part-of: smart-football-academy
 {{- end }}
+
