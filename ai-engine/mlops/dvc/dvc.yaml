@@ -1,0 +1,17 @@
+stages:
+  prepare_data:
+    cmd: echo "Preparing football video dataset..."
+    deps:
+      - raw_data
+    outs:
+      - processed_data
+  train_yolo:
+    cmd: echo "Fine-tuning YOLO model for player and ball detection..."
+    deps:
+      - processed_data
+    outs:
+      - models/yolo_football_best.pt
+    metrics:
+      - metrics/train_metrics.json:
+          cache: false
+

@@ -1,0 +1,26 @@
+global:
+  domain: smartfootball.academy
+  imagePullPolicy: IfNotPresent
+
+services:
+  apiGateway:
+    replicaCount: 3
+  academyService:
+    replicaCount: 2
+  playerService:
+    replicaCount: 3
+  trainingMatchService:
+    replicaCount: 2
+  videoService:
+    replicaCount: 3
+  analyticsService:
+    replicaCount: 3
+  notificationService:
+    replicaCount: 2
+  aiEngine:
+    replicaCount: 2
+  frontend:
+    replicaCount: 3
+  mobileWeb:
+    replicaCount: 3
+

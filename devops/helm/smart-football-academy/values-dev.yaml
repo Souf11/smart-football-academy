@@ -1,0 +1,26 @@
+global:
+  domain: dev.smartfootball.local
+  imagePullPolicy: Always
+
+services:
+  apiGateway:
+    replicaCount: 1
+  academyService:
+    replicaCount: 1
+  playerService:
+    replicaCount: 1
+  trainingMatchService:
+    replicaCount: 1
+  videoService:
+    replicaCount: 1
+  analyticsService:
+    replicaCount: 1
+  notificationService:
+    replicaCount: 1
+  aiEngine:
+    replicaCount: 1
+  frontend:
+    replicaCount: 1
+  mobileWeb:
+    replicaCount: 1
+

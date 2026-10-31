@@ -1,0 +1,146 @@
+version: '3.8'
+
+services:
+  # ========================================================
+  # PostgreSQL (Primary Relational Store for Microservices)
+  # ========================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: sfa-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgrespassword
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    networks:
+      - sfa-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ========================================================
+  # Redis (Caching & Session Store)
+  # ========================================================
+  redis:
+    image: redis:7-alpine
+    container_name: sfa-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - sfa-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ========================================================
+  # RabbitMQ (Event Messaging Broker)
+  # ========================================================
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: sfa-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    ports:
+      - "5672:5672"   # AMQP protocol
+      - "15672:15672" # Management Web UI
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - sfa-network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ========================================================
+  # Keycloak (Identity & Access Management / OAuth2 / OIDC)
+  # ========================================================
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0.5
+    container_name: sfa-keycloak
+    command: start-dev --import-realm
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak_db
+      KC_DB_USERNAME: postgres
+      KC_DB_PASSWORD: postgrespassword
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "true"
+    ports:
+      - "8081:8080"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - sfa-network
+
+  # ========================================================
+  # MinIO (S3-Compatible Storage for Raw & Analyzed Videos)
+  # ========================================================
+  minio:
+    image: minio/minio:RELEASE.2024-09-22T00-33-43Z
+    container_name: sfa-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadminpassword
+    ports:
+      - "9000:9000" # API
+      - "9001:9001" # Web Console
+    volumes:
+      - minio_data:/data
+    networks:
+      - sfa-network
+
+  # ========================================================
+  # Mailpit (Email Mock for Notification Testing)
+  # ========================================================
+  mailpit:
+    image: axllent/mailpit:v1.20
+    container_name: sfa-mailpit
+    ports:
+      - "1025:1025" # SMTP
+      - "8025:8025" # Web UI
+    networks:
+      - sfa-network
+
+  # ========================================================
+  # Jaeger (Distributed Tracing for OpenTelemetry)
+  # ========================================================
+  jaeger:
+    image: jaegertracing/all-in-one:1.60
+    container_name: sfa-jaeger
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    ports:
+      - "16686:16686" # UI
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP
+    networks:
+      - sfa-network
+
+networks:
+  sfa-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+  minio_data:
+

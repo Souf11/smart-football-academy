@@ -1,0 +1,47 @@
+{
+  "realm": "smart-football-realm",
+  "enabled": true,
+  "displayName": "Smart Football Academy",
+  "sslRequired": "external",
+  "registrationAllowed": true,
+  "resetPasswordAllowed": true,
+  "rememberMe": true,
+  "roles": {
+    "realm": [
+      { "name": "ADMIN", "description": "Academy Director & Administrator" },
+      { "name": "COACH", "description": "Team & Tactical Coach" },
+      { "name": "ANALYST", "description": "Video & Data Performance Analyst" },
+      { "name": "PLAYER", "description": "Academy Football Player" },
+      { "name": "PARENT", "description": "Player Guardian / Parent" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "sfa-frontend",
+      "name": "Smart Football Academy Web Frontend",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["http://localhost:4200/*", "http://localhost/*"],
+      "webOrigins": ["+"]
+    },
+    {
+      "clientId": "sfa-mobile",
+      "name": "Smart Football Academy Mobile App",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["http://localhost/*", "capacitor://localhost/*"],
+      "webOrigins": ["+"]
+    },
+    {
+      "clientId": "sfa-gateway",
+      "name": "Smart Football API Gateway",
+      "enabled": true,
+      "bearerOnly": true
+    }
+  ]
+}
+

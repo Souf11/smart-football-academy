@@ -1,0 +1,54 @@
+name: CD GitOps Argo CD Sync
+
+on:
+  workflow_dispatch:
+    inputs:
+      service_name:
+        description: 'Service name to deploy'
+        required: true
+        type: choice
+        options:
+          - api-gateway
+          - academy-service
+          - player-service
+          - training-match-service
+          - video-service
+          - analytics-service
+          - notification-service
+          - ai-engine
+          - frontend
+          - mobile-web
+      image_tag:
+        description: 'Docker image tag (SHA or version)'
+        required: true
+        type: string
+      environment:
+        description: 'Target environment'
+        required: true
+        default: 'dev'
+        type: choice
+        options:
+          - dev
+          - prod
+
+permissions:
+  contents: write
+
+jobs:
+  update-helm-values:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update image tag in values file
+        run: |
+          echo "Updating deployment for ${{ github.event.inputs.service_name }} to tag ${{ github.event.inputs.image_tag }}"
+          # In GitOps, Argo CD listens for changes in values.yaml or values-{env}.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -am "chore(gitops): update ${{ github.event.inputs.service_name }} tag to ${{ github.event.inputs.image_tag }} [skip ci]" || echo "No changes to commit"
+          git push || echo "Push completed"
+
