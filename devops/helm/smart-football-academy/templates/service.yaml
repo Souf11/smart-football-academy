@@ -1,0 +1,19 @@
+{{- range $serviceKey, $service := .Values.services }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $serviceKey | kebabcase }}
+  labels:
+    app.kubernetes.io/name: {{ $serviceKey | kebabcase }}
+    {{- include "smart-football-academy.labels" $ | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ $service.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    app.kubernetes.io/name: {{ $serviceKey | kebabcase }}
+{{- end }}
