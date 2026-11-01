@@ -26,8 +26,9 @@ public class TeamController {
 
     @GetMapping
     PageResponse<TeamResponse> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) UUID academyId,
+            @RequestParam(defaultValue = "false") boolean includeArchived,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return service.listTeams(Actor.from(jwt), academyId, page, size);
+        return service.listTeams(Actor.from(jwt), academyId, includeArchived, page, size);
     }
 
     @GetMapping("/{id}")
@@ -50,5 +51,10 @@ public class TeamController {
     ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         service.deleteTeam(Actor.from(jwt), id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/restore")
+    TeamResponse restore(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return service.restoreTeam(Actor.from(jwt), id);
     }
 }

@@ -49,7 +49,7 @@ public record Actor(String subject, Set<String> roles, Set<UUID> teamIds, Set<UU
     }
 
     public void requirePlayer(UUID playerId, UUID teamId) {
-        if (isAdmin() || (roles.contains("COACH") && teamIds.contains(teamId))
+        if (isAdmin() || ((roles.contains("COACH") || roles.contains("MEDICAL_STAFF")) && teamIds.contains(teamId))
                 || ((roles.contains("PLAYER") || roles.contains("PARENT")) && playerIds.contains(playerId))) {
             return;
         }

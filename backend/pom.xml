@@ -39,6 +39,8 @@
         <module>services/video-service</module>
         <module>services/analytics-service</module>
         <module>services/notification-service</module>
+        <module>services/medical-service</module>
+        <module>services/payment-service</module>
     </modules>
 
     <dependencyManagement>

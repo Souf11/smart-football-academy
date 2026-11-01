@@ -4,8 +4,10 @@ set -eu
 create_database() {
   psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres \
     --set=db_user="$1" --set=db_name="$2" --set=db_password="$3" <<'SQL'
-CREATE ROLE :"db_user" LOGIN PASSWORD :'db_password';
-CREATE DATABASE :"db_name" OWNER :"db_user";
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'db_user', :'db_password')
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'db_user') \gexec
+SELECT format('CREATE DATABASE %I OWNER %I', :'db_name', :'db_user')
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'db_name') \gexec
 REVOKE CONNECT ON DATABASE :"db_name" FROM PUBLIC;
 GRANT CONNECT ON DATABASE :"db_name" TO :"db_user";
 SQL
@@ -16,3 +18,5 @@ create_database training_user training_match_db "$TRAINING_DB_PASSWORD"
 create_database video_user video_db "$VIDEO_DB_PASSWORD"
 create_database analytics_user analytics_db "$ANALYTICS_DB_PASSWORD"
 create_database notification_user notification_db "$NOTIFICATION_DB_PASSWORD"
+create_database medical_user medical_db "$MEDICAL_DB_PASSWORD"
+create_database payment_user payment_db "$PAYMENT_DB_PASSWORD"

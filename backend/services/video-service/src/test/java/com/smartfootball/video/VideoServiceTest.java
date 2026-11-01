@@ -59,7 +59,7 @@ class VideoServiceTest {
         when(repository.findByTeamId(eq(teamId), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(video)));
         PagedResponse<VideoResponse> page = service.list(teamId, 0, 20, actor("ANALYST", teamId));
-        assertThat(page.items()).extracting(VideoResponse::teamId).containsExactly(teamId);
+        assertThat(page.content()).extracting(VideoResponse::teamId).containsExactly(teamId);
         verify(repository).findByTeamId(eq(teamId), any(Pageable.class));
     }
 

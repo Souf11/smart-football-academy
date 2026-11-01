@@ -67,6 +67,8 @@ jobs:
           - video-service
           - analytics-service
           - notification-service
+          - medical-service
+          - payment-service
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

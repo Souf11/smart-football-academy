@@ -56,7 +56,7 @@ class NotificationServiceTest {
         when(repository.findByRecipientSubject(eq("player-subject"), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(new InboxNotification(request()))));
         PagedResponse<NotificationResponse> page = service.inbox(0, 20, actor("player-subject", "PLAYER"));
-        assertThat(page.items()).extracting(NotificationResponse::recipientSubject).containsExactly("player-subject");
+        assertThat(page.content()).extracting(NotificationResponse::recipientSubject).containsExactly("player-subject");
         verify(repository).findByRecipientSubject(eq("player-subject"), any(Pageable.class));
     }
 
@@ -64,7 +64,7 @@ class NotificationServiceTest {
     void adminInboxIsStillScopedToTheirOwnSubject() {
         when(repository.findByRecipientSubject(eq("admin-subject"), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of()));
-        assertThat(service.inbox(0, 20, actor("admin-subject", "ADMIN")).items()).isEmpty();
+        assertThat(service.inbox(0, 20, actor("admin-subject", "ADMIN")).content()).isEmpty();
         verify(repository).findByRecipientSubject(eq("admin-subject"), any(Pageable.class));
     }
 
@@ -72,7 +72,7 @@ class NotificationServiceTest {
     void anyAuthenticatedSubjectCanReadTheirOwnInbox() {
         when(repository.findByRecipientSubject(eq("subject-without-role"), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of()));
-        assertThat(service.inbox(0, 20, actor("subject-without-role")).items()).isEmpty();
+        assertThat(service.inbox(0, 20, actor("subject-without-role")).content()).isEmpty();
     }
 
     private CreateNotificationRequest request() {

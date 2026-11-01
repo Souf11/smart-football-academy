@@ -27,6 +27,8 @@ services:
       VIDEO_DB_PASSWORD: ${VIDEO_DB_PASSWORD:?Required}
       ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:?Required}
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Required}
+      MEDICAL_DB_PASSWORD: ${MEDICAL_DB_PASSWORD:?Required}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?Required}
     ports: ["127.0.0.1:19032:5432"]
     volumes:
       - postgres-data:/var/lib/postgresql/data
@@ -37,6 +39,27 @@ services:
       timeout: 3s
       retries: 20
 
+  database-bootstrap:
+    image: postgres:16-alpine
+    entrypoint: ["/bin/sh", "/init-databases.sh"]
+    environment:
+      POSTGRES_USER: postgres
+      PGHOST: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Required}
+      ACADEMY_DB_PASSWORD: ${ACADEMY_DB_PASSWORD:?Required}
+      PLAYER_DB_PASSWORD: ${PLAYER_DB_PASSWORD:?Required}
+      TRAINING_DB_PASSWORD: ${TRAINING_DB_PASSWORD:?Required}
+      VIDEO_DB_PASSWORD: ${VIDEO_DB_PASSWORD:?Required}
+      ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:?Required}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Required}
+      MEDICAL_DB_PASSWORD: ${MEDICAL_DB_PASSWORD:?Required}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?Required}
+    volumes:
+      - ./docker/postgres/init-databases.sh:/init-databases.sh:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.4.7
     command: ["start-dev", "--import-realm"]
@@ -44,6 +67,7 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:?Required}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Required}
+      IDENTITY_ADMIN_CLIENT_SECRET: ${IDENTITY_ADMIN_CLIENT_SECRET:?Required}
       KC_HOSTNAME: http://localhost:19090
       KC_HEALTH_ENABLED: "true"
       KC_HTTP_ENABLED: "true"
@@ -66,6 +90,8 @@ services:
       VIDEO_SERVICE_URL: http://video-service:8080
       ANALYTICS_SERVICE_URL: http://analytics-service:8080
       NOTIFICATION_SERVICE_URL: http://notification-service:8080
+      MEDICAL_SERVICE_URL: http://medical-service:8080
+      PAYMENT_SERVICE_URL: http://payment-service:8080
     depends_on: [keycloak]
 
   academy-service:
@@ -80,9 +106,12 @@ services:
       DB_USERNAME: academy_user
       DB_PASSWORD: ${ACADEMY_DB_PASSWORD:?Required}
       ACADEMY_SERVICE_URL: http://academy-service:8080
+      PLAYER_SERVICE_URL: http://player-service:8080
+      KEYCLOAK_ADMIN_URL: http://keycloak:8080
+      IDENTITY_ADMIN_CLIENT_SECRET: ${IDENTITY_ADMIN_CLIENT_SECRET:?Required}
     depends_on:
-      postgres:
-        condition: service_healthy
+      database-bootstrap:
+        condition: service_completed_successfully
       keycloak:
         condition: service_started
 
@@ -98,9 +127,10 @@ services:
       DB_USERNAME: player_user
       DB_PASSWORD: ${PLAYER_DB_PASSWORD:?Required}
       ACADEMY_SERVICE_URL: http://academy-service:8080
+      PLAYER_SERVICE_URL: http://player-service:8080
     depends_on:
-      postgres:
-        condition: service_healthy
+      database-bootstrap:
+        condition: service_completed_successfully
       keycloak:
         condition: service_started
 
@@ -116,9 +146,10 @@ services:
       DB_USERNAME: training_user
       DB_PASSWORD: ${TRAINING_DB_PASSWORD:?Required}
       ACADEMY_SERVICE_URL: http://academy-service:8080
+      PLAYER_SERVICE_URL: http://player-service:8080
     depends_on:
-      postgres:
-        condition: service_healthy
+      database-bootstrap:
+        condition: service_completed_successfully
       keycloak:
         condition: service_started
 
@@ -134,9 +165,10 @@ services:
       DB_USERNAME: video_user
       DB_PASSWORD: ${VIDEO_DB_PASSWORD:?Required}
       ACADEMY_SERVICE_URL: http://academy-service:8080
+      PLAYER_SERVICE_URL: http://player-service:8080
     depends_on:
-      postgres:
-        condition: service_healthy
+      database-bootstrap:
+        condition: service_completed_successfully
       keycloak:
         condition: service_started
 
@@ -152,9 +184,10 @@ services:
       DB_USERNAME: analytics_user
       DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:?Required}
       ACADEMY_SERVICE_URL: http://academy-service:8080
+      PLAYER_SERVICE_URL: http://player-service:8080
     depends_on:
-      postgres:
-        condition: service_healthy
+      database-bootstrap:
+        condition: service_completed_successfully
       keycloak:
         condition: service_started
 
@@ -170,9 +203,48 @@ services:
       DB_USERNAME: notification_user
       DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Required}
       ACADEMY_SERVICE_URL: http://academy-service:8080
+      PLAYER_SERVICE_URL: http://player-service:8080
     depends_on:
-      postgres:
-        condition: service_healthy
+      database-bootstrap:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_started
+
+  medical-service:
+    <<: *app
+    build:
+      context: .
+      dockerfile: services/medical-service/Dockerfile
+    ports: ["127.0.0.1:19087:8080"]
+    environment:
+      <<: *jwt
+      DB_URL: jdbc:postgresql://postgres:5432/medical_db
+      DB_USERNAME: medical_user
+      DB_PASSWORD: ${MEDICAL_DB_PASSWORD:?Required}
+      ACADEMY_SERVICE_URL: http://academy-service:8080
+      PLAYER_SERVICE_URL: http://player-service:8080
+    depends_on:
+      database-bootstrap:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_started
+
+  payment-service:
+    <<: *app
+    build:
+      context: .
+      dockerfile: services/payment-service/Dockerfile
+    ports: ["127.0.0.1:19088:8080"]
+    environment:
+      <<: *jwt
+      DB_URL: jdbc:postgresql://postgres:5432/payment_db
+      DB_USERNAME: payment_user
+      DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?Required}
+      ACADEMY_SERVICE_URL: http://academy-service:8080
+      PLAYER_SERVICE_URL: http://player-service:8080
+    depends_on:
+      database-bootstrap:
+        condition: service_completed_successfully
       keycloak:
         condition: service_started
 

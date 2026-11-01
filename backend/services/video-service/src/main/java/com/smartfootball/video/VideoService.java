@@ -1,6 +1,7 @@
 package com.smartfootball.video;
 
 import com.smartfootball.common.security.Actor;
+import com.smartfootball.common.web.PageBounds;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -26,6 +27,7 @@ class VideoService {
     public PagedResponse<VideoResponse> list(UUID teamId, int page, int size, Actor actor) {
         actor.requireRole("COACH", "ANALYST");
         actor.requireTeam(teamId);
+        PageBounds.validate(page, size);
         return PagedResponse.from(repository.findByTeamId(teamId,
                 PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id")))
                 .map(VideoResponse::from));

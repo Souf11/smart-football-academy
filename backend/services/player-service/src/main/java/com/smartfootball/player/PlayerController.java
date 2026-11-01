@@ -26,8 +26,9 @@ public class PlayerController {
 
     @GetMapping
     PageResponse<PlayerResponse> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) UUID teamId,
+            @RequestParam(defaultValue = "false") boolean includeArchived,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return service.list(Actor.from(jwt), teamId, page, size);
+        return service.list(Actor.from(jwt), teamId, includeArchived, page, size);
     }
 
     @GetMapping("/{id}")
@@ -50,5 +51,10 @@ public class PlayerController {
     ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         service.delete(Actor.from(jwt), id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/restore")
+    PlayerResponse restore(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return service.restore(Actor.from(jwt), id, jwt.getTokenValue());
     }
 }

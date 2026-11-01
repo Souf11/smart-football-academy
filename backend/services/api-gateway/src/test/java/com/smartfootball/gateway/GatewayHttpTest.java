@@ -39,7 +39,7 @@ class GatewayHttpTest {
 
     @DynamicPropertySource
     static void services(DynamicPropertyRegistry properties) throws IOException {
-        for (String service : List.of("academy", "player", "training", "video", "analytics", "notification")) {
+        for (String service : List.of("academy", "player", "training", "video", "analytics", "notification", "medical", "payment")) {
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext("/", exchange -> {
                 byte[] response = JSON.writeValueAsBytes(Map.of(
@@ -110,7 +110,10 @@ class GatewayHttpTest {
         "/api/v1/matches,training", "/api/v1/matches/example,training",
         "/api/v1/videos,video", "/api/v1/videos/example,video",
         "/api/v1/analytics,analytics", "/api/v1/analytics/team/example,analytics",
-        "/api/v1/notifications,notification", "/api/v1/notifications/example,notification"
+        "/api/v1/notifications,notification", "/api/v1/notifications/example,notification",
+        "/api/v1/access/me,academy", "/api/v1/access/users/example/assignments,academy",
+        "/api/v1/medical-records,medical", "/api/v1/medical-records/example,medical",
+        "/api/v1/payments,payment", "/api/v1/payments/example,payment"
     })
     void forwardsToCorrectServiceWithoutChangingPathQueryOrBearer(String path, String service) {
         client.get().uri(path + "?page=2&size=5")

@@ -72,9 +72,37 @@ class AcademyApiIntegrationTest {
         mvc.perform(get("/api/v1/teams").with(actor("ADMIN"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1));
         mvc.perform(delete("/api/v1/teams/" + teamId).with(actor("ADMIN"))).andExpect(status().isNoContent());
+        assertThat(teams.findById(UUID.fromString(teamId)).orElseThrow().archived).isTrue();
+        mvc.perform(get("/api/v1/teams/" + teamId).with(actor("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.archived").value(true));
+        mvc.perform(get("/api/v1/teams").with(actor("ADMIN"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get("/api/v1/teams?includeArchived=true").with(actor("ADMIN"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(put("/api/v1/teams/" + teamId).with(actor("ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON).content(teamJson)).andExpect(status().isConflict());
         mvc.perform(delete("/api/v1/academies/" + academyId).with(actor("ADMIN"))).andExpect(status().isNoContent());
-        assertThat(academies.count()).isZero();
-        mvc.perform(get("/api/v1/academies/" + academyId).with(actor("ADMIN"))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/academies/" + academyId).with(actor("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.archived").value(true));
+        mvc.perform(get("/api/v1/academies").with(actor("ADMIN"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(post("/api/v1/teams").with(actor("ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON).content(teamJson)).andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/teams/" + teamId + "/restore").with(actor("ADMIN"))).andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/academies/" + academyId + "/restore").with(actor("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.archived").value(false));
+        mvc.perform(post("/api/v1/teams/" + teamId + "/restore").with(actor("COACH", UUID.fromString(teamId))))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/teams/" + teamId + "/restore").with(actor("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.archived").value(false));
+        mvc.perform(put("/api/v1/teams/" + teamId).with(actor("ADMIN"))
+                .contentType(MediaType.APPLICATION_JSON).content(teamJson)).andExpect(status().isOk());
+        assertThat(teams.count()).isEqualTo(1);
+        String emptyAcademyId = createAcademy();
+        mvc.perform(delete("/api/v1/academies/" + emptyAcademyId).with(actor("ADMIN"))).andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/academies/" + emptyAcademyId).with(actor("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.archived").value(true));
+        assertThat(academies.findById(UUID.fromString(emptyAcademyId)).orElseThrow().archived).isTrue();
     }
 
     @Test
@@ -91,7 +119,31 @@ class AcademyApiIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].id").value(own.id.toString()));
         mvc.perform(get("/api/v1/teams?size=101").with(actor("ADMIN"))).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/teams?page=2147483647&size=100").with(actor("ADMIN"))).andExpect(status().isBadRequest());
         mvc.perform(get("/api/v1/teams").with(actor("PARENT"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/teams/" + own.id).with(actor("MEDICAL_STAFF", own.id))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/academies").with(actor("MEDICAL_STAFF", own.id)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/v1/teams/" + other.id).with(actor("MEDICAL_STAFF", own.id))).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/v1/teams/" + own.id).with(actor("MEDICAL_STAFF", own.id))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void analystCanDiscoverOnlyAssignedTeamsAndAcademyIncludingScopedHistory() throws Exception {
+        String academyId = createAcademy();
+        Team own = teams.save(new Team(new TeamRequest(UUID.fromString(academyId), "Own", TeamCategory.U15, "2026-2027")));
+        Team other = teams.save(new Team(new TeamRequest(UUID.fromString(academyId), "Other", TeamCategory.U15, "2026-2027")));
+        mvc.perform(get("/api/v1/teams/" + own.id).with(actor("ANALYST", own.id))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/academies/" + academyId).with(actor("ANALYST", own.id))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/teams/" + other.id).with(actor("ANALYST", own.id))).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/v1/teams/" + own.id).with(actor("ADMIN"))).andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/teams?includeArchived=true").with(actor("ANALYST", own.id)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(own.id.toString()));
+        mvc.perform(get("/api/v1/teams").with(actor("ANALYST", own.id)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(post("/api/v1/teams/" + own.id + "/restore").with(actor("ANALYST", own.id)))
+                .andExpect(status().isForbidden());
     }
 
     private String createAcademy() throws Exception {

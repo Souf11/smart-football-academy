@@ -41,7 +41,7 @@ class ScheduleServiceTest {
         assertThat(created.title()).isEqualTo("Ball control");
         assertThat(created.teamId()).isEqualTo(team);
         assertThat(created.opponent()).isNull();
-        verify(directory).requireExists(team, jwt);
+        verify(directory).requireActiveExists(team, jwt);
     }
 
     @Test
@@ -87,9 +87,11 @@ class ScheduleServiceTest {
     @Test
     void listRejectsUnboundedPagination() {
         assertThatThrownBy(() -> service.list(ActivityType.TRAINING, team, 0, 101, jwt("ADMIN")))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.list(ActivityType.TRAINING, team, -1, 20, jwt("ADMIN")))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.list(ActivityType.TRAINING, team, Integer.MAX_VALUE, 100, jwt("ADMIN")))
+                .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(repository);
     }
 

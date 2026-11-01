@@ -22,6 +22,8 @@ class Team {
     TeamCategory category;
     @Column(nullable = false, length = 9)
     String season;
+    @Column(nullable = false)
+    boolean archived;
 
     protected Team() {}
 
@@ -38,6 +40,6 @@ class Team {
     }
 
     TeamResponse response() {
-        return new TeamResponse(id, academyId, name, category, season);
+        return new TeamResponse(id, academyId, name, category, season, archived);
     }
 }

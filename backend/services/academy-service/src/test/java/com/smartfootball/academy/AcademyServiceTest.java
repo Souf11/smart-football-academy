@@ -32,9 +32,9 @@ class AcademyServiceTest {
     @Test
     void coachRosterQueriesAreLimitedToTrustedTeamClaims() {
         UUID own = UUID.randomUUID();
-        when(teams.findByIdIn(eq(java.util.Set.of(own)), any())).thenReturn(new PageImpl<>(List.of()));
+        when(teams.findByIdInAndArchivedFalse(eq(java.util.Set.of(own)), any())).thenReturn(new PageImpl<>(List.of()));
         assertThat(service.listTeams(actor("COACH", own), null, 0, 20).content()).isEmpty();
-        verify(teams).findByIdIn(eq(java.util.Set.of(own)), any());
+        verify(teams).findByIdInAndArchivedFalse(eq(java.util.Set.of(own)), any());
     }
 
     @Test
@@ -51,7 +51,7 @@ class AcademyServiceTest {
     void academyWithTeamsCannotBeDeleted() {
         Academy academy = new Academy(new AcademyRequest("Academy", "Casablanca"));
         when(academies.findById(academy.id)).thenReturn(Optional.of(academy));
-        when(teams.existsByAcademyId(academy.id)).thenReturn(true);
+        when(teams.existsByAcademyIdAndArchivedFalse(academy.id)).thenReturn(true);
         assertThatThrownBy(() -> service.deleteAcademy(actor("ADMIN"), academy.id))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode().value()).isEqualTo(409));
@@ -60,7 +60,7 @@ class AcademyServiceTest {
     @Test
     void pageSizeCannotBypassBound() {
         assertThatThrownBy(() -> service.listTeams(actor("ADMIN"), null, 0, 101))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(teams);
     }
 

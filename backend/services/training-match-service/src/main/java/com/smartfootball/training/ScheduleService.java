@@ -1,6 +1,7 @@
 package com.smartfootball.training;
 
 import com.smartfootball.common.security.Actor;
+import com.smartfootball.common.web.PageBounds;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -23,9 +24,7 @@ public class ScheduleService {
 
     public PageResponse<ScheduleResponse> list(ActivityType type, UUID teamId, int page, int size, Jwt jwt) {
         Actor actor = manager(jwt);
-        if (page < 0 || size < 1 || size > 100) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page must be non-negative and size between 1 and 100");
-        }
+        PageBounds.validate(page, size);
         if (!actor.isAdmin() && teamId == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "teamId is required");
         }
@@ -50,7 +49,7 @@ public class ScheduleService {
         Actor actor = manager(jwt);
         actor.requireTeam(request.teamId());
         validate(type, request);
-        teams.requireExists(request.teamId(), jwt);
+        teams.requireActiveExists(request.teamId(), jwt);
         return ScheduleResponse.from(repository.save(new ScheduledActivity(type, request)));
     }
 

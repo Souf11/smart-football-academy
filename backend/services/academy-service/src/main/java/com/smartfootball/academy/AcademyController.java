@@ -26,8 +26,9 @@ public class AcademyController {
 
     @GetMapping
     PageResponse<AcademyResponse> list(@AuthenticationPrincipal Jwt jwt,
+            @RequestParam(defaultValue = "false") boolean includeArchived,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return service.listAcademies(Actor.from(jwt), page, size);
+        return service.listAcademies(Actor.from(jwt), includeArchived, page, size);
     }
 
     @GetMapping("/{id}")
@@ -50,5 +51,10 @@ public class AcademyController {
     ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         service.deleteAcademy(Actor.from(jwt), id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/restore")
+    AcademyResponse restore(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return service.restoreAcademy(Actor.from(jwt), id);
     }
 }

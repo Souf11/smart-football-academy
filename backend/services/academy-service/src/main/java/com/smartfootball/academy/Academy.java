@@ -15,6 +15,8 @@ class Academy {
     String name;
     @Column(nullable = false, length = 100)
     String city;
+    @Column(nullable = false)
+    boolean archived;
 
     protected Academy() {}
 
@@ -29,6 +31,6 @@ class Academy {
     }
 
     AcademyResponse response() {
-        return new AcademyResponse(id, name, city);
+        return new AcademyResponse(id, name, city, archived);
     }
 }

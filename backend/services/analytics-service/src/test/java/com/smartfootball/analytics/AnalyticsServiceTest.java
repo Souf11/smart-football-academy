@@ -60,7 +60,7 @@ class AnalyticsServiceTest {
         when(repository.findByTeamId(eq(teamId), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(new TeamMetric(request()))));
         PagedResponse<MetricResponse> page = service.list(teamId, 0, 20, actor("COACH", teamId));
-        assertThat(page.items()).extracting(MetricResponse::teamId).containsExactly(teamId);
+        assertThat(page.content()).extracting(MetricResponse::teamId).containsExactly(teamId);
         verify(repository).findByTeamId(eq(teamId), any(Pageable.class));
     }
 

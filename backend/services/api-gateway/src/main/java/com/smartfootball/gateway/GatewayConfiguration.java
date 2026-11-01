@@ -27,10 +27,11 @@ public class GatewayConfiguration {
     RouteLocator routes(RouteLocatorBuilder builder,
             @Value("${services.academy}") String academy, @Value("${services.player}") String player,
             @Value("${services.training}") String training, @Value("${services.video}") String video,
-            @Value("${services.analytics}") String analytics, @Value("${services.notification}") String notification) {
+            @Value("${services.analytics}") String analytics, @Value("${services.notification}") String notification,
+            @Value("${services.medical}") String medical, @Value("${services.payment}") String payment) {
         return builder.routes()
                 .route("academy", r -> r.path("/api/v1/academies", "/api/v1/academies/**",
-                        "/api/v1/teams", "/api/v1/teams/**").uri(academy))
+                        "/api/v1/teams", "/api/v1/teams/**", "/api/v1/access/**").uri(academy))
                 .route("players", r -> r.path("/api/v1/players", "/api/v1/players/**").uri(player))
                 .route("training", r -> r.path("/api/v1/training-sessions", "/api/v1/training-sessions/**",
                         "/api/v1/matches", "/api/v1/matches/**").uri(training))
@@ -38,6 +39,8 @@ public class GatewayConfiguration {
                 .route("analytics", r -> r.path("/api/v1/analytics", "/api/v1/analytics/**").uri(analytics))
                 .route("notifications", r -> r.path("/api/v1/notifications", "/api/v1/notifications/**")
                         .uri(notification))
+                .route("medical", r -> r.path("/api/v1/medical-records", "/api/v1/medical-records/**").uri(medical))
+                .route("payments", r -> r.path("/api/v1/payments", "/api/v1/payments/**").uri(payment))
                 .build();
     }
 
@@ -71,7 +74,7 @@ public class GatewayConfiguration {
     CorsConfigurationSource cors(@Value("${app.cors.allowed-origins}") List<String> origins) {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(origins);
-        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
         configuration.setExposedHeaders(List.of("Location"));
         configuration.setMaxAge(3600L);

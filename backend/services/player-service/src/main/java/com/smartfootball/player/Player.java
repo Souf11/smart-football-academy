@@ -28,6 +28,8 @@ class Player {
     @Enumerated(EnumType.STRING)
     @Column(name = "dominant_foot", nullable = false, length = 5)
     DominantFoot dominantFoot;
+    @Column(nullable = false)
+    boolean archived;
 
     protected Player() {}
 
@@ -46,6 +48,6 @@ class Player {
     }
 
     PlayerResponse response() {
-        return new PlayerResponse(id, teamId, firstName, lastName, dateOfBirth, position, dominantFoot);
+        return new PlayerResponse(id, teamId, firstName, lastName, dateOfBirth, position, dominantFoot, archived);
     }
 }

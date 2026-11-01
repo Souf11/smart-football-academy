@@ -7,4 +7,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 interface PlayerRepository extends JpaRepository<Player, UUID> {
     Page<Player> findByTeamId(UUID teamId, Pageable pageable);
+    Page<Player> findByArchivedFalse(Pageable pageable);
+    Page<Player> findByTeamIdAndArchivedFalse(UUID teamId, Pageable pageable);
 }

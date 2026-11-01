@@ -1,8 +1,8 @@
 """Exercise local Compose using real Keycloak tokens; Python standard library only.
 
-Deletes only resources and ephemeral identities created by this run. Labeled
-smoke-* video metadata, manual metrics and inbox fixtures remain: their APIs
-intentionally expose no DELETE. No real files, AI jobs or messages are produced.
+Archives academy/team/player fixtures and deletes schedules and ephemeral identities
+created by this run. Labeled append-only metadata, medical/payment and inbox fixtures
+remain. No real files, AI jobs, payments or messages are produced.
 """
 import base64
 import json
@@ -49,9 +49,9 @@ def http(method, path, data=None, token=None, expected=200, form=False):
 
 def wait_ready():
     pending = [f"{KC}/realms/{REALM}/.well-known/openid-configuration"]
-    pending += [f"http://127.0.0.1:{port}/actuator/health" for port in range(19080, 19087)]
+    pending += [f"http://127.0.0.1:{port}/actuator/health" for port in range(19080, 19089)]
     deadline = time.monotonic() + 600
-    print("Waiting for local Keycloak, gateway and six backend services...")
+    print("Waiting for local Keycloak, gateway and eight backend services...")
     while pending and time.monotonic() < deadline:
         for url in pending[:]:
             try:
@@ -78,7 +78,8 @@ def claims(token):
 
 
 def items(page):
-    return page.get("content", page.get("items", []))
+    check("content" in page and "items" not in page, "Every collection must use the content response field")
+    return page["content"]
 
 
 def main():
@@ -137,9 +138,30 @@ def main():
         http("PUT", resources[-1], dict(player_body, position="FORWARD"), admin)
         player_b = create("players", dict(player_body, teamId=team_b))["id"]
         listed("players?teamId=" + team_a, admin, player_a)
-        coach, _, _, _ = user("COACH", {"team_ids": [team_a]})
-        analyst, _, _, _ = user("ANALYST", {"team_ids": [team_a]})
-        parent, parent_id, _, _ = user("PARENT", {"player_ids": [player_a]})
+        def assigned(role, teams=(), players=()):
+            _, subject, username, password = user(role, {"smoke_marker": [tag]})
+            assignment = {"teamIds": list(teams), "playerIds": list(players)}
+            result = http("PUT", f"/api/v1/access/users/{subject}/assignments", assignment, admin)
+            check(set(result) == {"subject", "teamIds", "playerIds"}, "Assignment response must exclude identity PII")
+            check(result["subject"] == subject, "Assignment target changed")
+            stored = http("GET", f"/api/v1/access/users/{subject}/assignments", token=admin)
+            check(sorted(stored["teamIds"]) == sorted(teams) and sorted(stored["playerIds"]) == sorted(players),
+                  "Assignments were not persisted")
+            refreshed_admin = access_token(env["KEYCLOAK_ADMIN"], env["KEYCLOAK_ADMIN_PASSWORD"], "admin-cli", "master")
+            identity = http("GET", ADMIN_API + "/users/" + subject, token=refreshed_admin)
+            check(identity.get("attributes", {}).get("smoke_marker") == [tag], "Unrelated identity attributes were lost")
+            return access_token(username, password), subject
+
+        coach, coach_id = assigned("COACH", teams=(team_a,))
+        analyst, _ = assigned("ANALYST", teams=(team_a,))
+        parent, parent_id = assigned("PARENT", players=(player_a,))
+        medical, _ = assigned("MEDICAL_STAFF", teams=(team_a,))
+        me = http("GET", "/api/v1/access/me", token=coach)
+        check(me["subject"] == coach_id and me["teamIds"] == [team_a], "Own access context is incorrect")
+        http("PUT", f"/api/v1/access/users/{coach_id}/assignments",
+             {"teamIds": [team_b], "playerIds": []}, coach, 403)
+        http("GET", f"/api/v1/access/users/{parent_id}/assignments", token=coach, expected=403)
+        listed("teams", analyst, team_a)
         check(claims(coach).get("team_ids") == [team_a], "Trusted team claim mapper missing")
         check(claims(parent).get("player_ids") == [player_a], "Trusted player claim mapper missing")
         for route in ("training-sessions", "matches"):
@@ -161,6 +183,29 @@ def main():
         notification = http("POST", "/api/v1/notifications", {"recipientSubject": parent_id, "title": tag, "message": "Synthetic smoke fixture"}, admin, 201)
         retained.append("notification")
         listed("notifications", parent, notification["id"])
+        medical_body = {"playerId": player_a, "teamId": team_a, "recordedOn": "2026-10-30",
+                        "summary": tag + " synthetic fixture; no clinical data"}
+        medical_record = http("POST", "/api/v1/medical-records", medical_body, medical, 201)
+        retained.append("medical record")
+        patient_query = "?playerId=" + player_a + "&teamId=" + team_a
+        listed("medical-records" + patient_query, parent, medical_record["id"])
+        http("GET", "/api/v1/medical-records/" + medical_record["id"], token=parent)
+        for denied in (admin, coach, analyst):
+            http("GET", "/api/v1/medical-records/" + medical_record["id"], token=denied, expected=403)
+        http("POST", "/api/v1/medical-records", dict(medical_body, playerId=player_b, teamId=team_b), medical, 403)
+        http("GET", "/api/v1/medical-records" + patient_query + "&page=2147483647&size=100",
+             token=medical, expected=400)
+        payment = http("POST", "/api/v1/payments", {"playerId": player_a, "teamId": team_a,
+                       "amount": 100.00, "dueDate": "2027-01-31"}, admin, 201)
+        retained.append("payment")
+        check(payment["status"] == "PENDING" and payment["currency"] == "MAD", "Manual payment defaults are incorrect")
+        paid = http("PATCH", "/api/v1/payments/" + payment["id"] + "/status", {"status": "PAID"}, admin)
+        check(paid["status"] == "PAID", "Manual payment status was not updated")
+        listed("payments" + patient_query, parent, payment["id"])
+        http("GET", "/api/v1/payments/" + payment["id"], token=coach, expected=403)
+        http("PATCH", "/api/v1/payments/" + payment["id"] + "/status", {"status": "CANCELLED"}, parent, 403)
+        http("GET", "/api/v1/payments" + patient_query + "&page=2147483647&size=100", token=admin, expected=400)
+        http("GET", "/api/v1/players/" + player_b, token=medical, expected=403)
         check(not any(value["id"] == notification["id"] for value in items(http("GET", "/api/v1/notifications", token=coach))),
               "Inbox must be scoped to authenticated subject")
         for route in ("teams/" + team_b, "players/" + player_b, "players?teamId=" + team_b,
@@ -174,6 +219,8 @@ def main():
                       "videos?teamId=" + team_a, "analytics?teamId=" + team_a):
             http("GET", "/api/v1/" + route, expected=401)
             http("GET", "/api/v1/" + route + ("&" if "?" in route else "?") + "size=101", token=admin, expected=400)
+            http("GET", "/api/v1/" + route + ("&" if "?" in route else "?") + "page=2147483647&size=100",
+                 token=admin, expected=400)
         for route in ("academies", "teams", "players", "training-sessions", "matches", "videos", "analytics", "notifications"):
             http("POST", "/api/v1/" + route, {}, admin, 400)
         bad_client = tag + "-noaud"
@@ -185,7 +232,18 @@ def main():
         check("sfa-backend" not in claims(wrong_audience).get("aud", []), "Negative token unexpectedly has backend audience")
         http("GET", "/api/v1/teams", token=wrong_audience, expected=401)
         http("GET", "http://127.0.0.1:19082/api/v1/players", token=wrong_audience, expected=401)
-        print(f"PASS: {CHECKS} checks; all gateway routes, signed JWT audience, team/player scope, validation and inbox isolation.")
+        http("DELETE", "/api/v1/teams/" + team_a, token=admin, expected=204)
+        check(http("GET", "/api/v1/teams/" + team_a, token=admin)["archived"], "Team ID was not retained after archive")
+        team_page = http("GET", "/api/v1/teams?academyId=" + academy["id"], token=admin)
+        check(not any(value["id"] == team_a for value in items(team_page)), "Archived team leaked into active list")
+        http("POST", "/api/v1/players", player_body, admin, 409)
+        http("PUT", "/api/v1/players/" + player_a, player_body, admin)
+        http("POST", f"/api/v1/teams/{team_a}/restore", token=admin)
+        http("DELETE", "/api/v1/players/" + player_a, token=admin, expected=204)
+        check(http("GET", "/api/v1/players/" + player_a, token=parent)["archived"], "Player history was removed")
+        http("POST", "/api/v1/medical-records", medical_body, medical, 409)
+        http("POST", f"/api/v1/players/{player_a}/restore", token=admin)
+        print(f"PASS: {CHECKS} checks; all routes, identity assignments, archive lifecycle, pagination, medical privacy and manual payments.")
     finally:
         failures = 0
         # Master-realm admin tokens are short-lived; cleanup may follow a slow run.
@@ -201,7 +259,7 @@ def main():
                 http("DELETE", path, token=token, expected=204)
             except (AssertionError, OSError, ValueError):
                 failures += 1
-        print(f"Cleanup: {len(cleanup) - failures}/{len(cleanup)} created resources and identities removed; {len(retained)} labeled metadata/inbox fixtures retained.")
+        print(f"Cleanup: {len(cleanup) - failures}/{len(cleanup)} resources archived/deleted and identities removed; {len(retained)} labeled append-only fixtures retained.")
         if failures:
             raise AssertionError(f"Cleanup failed for {failures} created resources or identities")
 

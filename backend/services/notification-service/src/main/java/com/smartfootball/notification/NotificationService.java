@@ -1,6 +1,7 @@
 package com.smartfootball.notification;
 
 import com.smartfootball.common.security.Actor;
+import com.smartfootball.common.web.PageBounds;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,7 @@ class NotificationService {
     }
 
     public PagedResponse<NotificationResponse> inbox(int page, int size, Actor actor) {
+        PageBounds.validate(page, size);
         return PagedResponse.from(repository.findByRecipientSubject(actor.subject(),
                 PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id")))
                 .map(NotificationResponse::from));

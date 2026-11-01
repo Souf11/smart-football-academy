@@ -26,11 +26,13 @@ services:
   video: ${VIDEO_SERVICE_URL:http://localhost:19084}
   analytics: ${ANALYTICS_SERVICE_URL:http://localhost:19085}
   notification: ${NOTIFICATION_SERVICE_URL:http://localhost:19086}
+  medical: ${MEDICAL_SERVICE_URL:http://localhost:19087}
+  payment: ${PAYMENT_SERVICE_URL:http://localhost:19088}
 app:
   security:
     audience: ${JWT_AUDIENCE:sfa-backend}
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200,http://localhost:8100}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200,http://127.0.0.1:4200,http://localhost:8100,http://127.0.0.1:8100}
 management:
   endpoints:
     web:

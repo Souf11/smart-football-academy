@@ -1,6 +1,7 @@
 package com.smartfootball.player;
 
 import com.smartfootball.common.security.Actor;
+import com.smartfootball.common.web.PageBounds;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -22,18 +23,22 @@ public class PlayerService {
     }
 
     public PageResponse<PlayerResponse> list(Actor actor, UUID teamId, int page, int size) {
-        actor.requireRole("ADMIN", "COACH");
+        return list(actor, teamId, false, page, size);
+    }
+
+    public PageResponse<PlayerResponse> list(Actor actor, UUID teamId, boolean includeArchived, int page, int size) {
+        actor.requireRole("ADMIN", "COACH", "MEDICAL_STAFF");
         if (teamId == null && !actor.isAdmin()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "teamId is required");
         }
         if (teamId != null) {
             actor.requireTeam(teamId);
         }
-        if (page < 0 || size < 1 || size > 100) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page must be nonnegative and size between 1 and 100");
-        }
+        PageBounds.validate(page, size);
         PageRequest paging = PageRequest.of(page, size, Sort.by("lastName", "firstName", "id"));
-        Page<Player> result = teamId == null ? players.findAll(paging) : players.findByTeamId(teamId, paging);
+        Page<Player> result = includeArchived
+                ? (teamId == null ? players.findAll(paging) : players.findByTeamId(teamId, paging))
+                : (teamId == null ? players.findByArchivedFalse(paging) : players.findByTeamIdAndArchivedFalse(teamId, paging));
         return PageResponse.of(result.map(Player::response));
     }
 
@@ -47,7 +52,7 @@ public class PlayerService {
     public PlayerResponse create(Actor actor, PlayerRequest request, String bearerToken) {
         actor.requireRole("ADMIN", "COACH");
         actor.requireTeam(request.teamId());
-        teams.requireTeam(request.teamId(), bearerToken);
+        teams.requireActiveTeam(request.teamId(), bearerToken);
         return players.save(new Player(request)).response();
     }
 
@@ -57,10 +62,13 @@ public class PlayerService {
         Player player = find(id);
         actor.requireTeam(player.teamId);
         actor.requireTeam(request.teamId());
+        if (player.archived) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Restore this player before updating the profile");
+        }
         if (!player.teamId.equals(request.teamId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A player's team cannot be changed");
         }
-        teams.requireTeam(player.teamId, bearerToken);
+        teams.requireExistingTeam(player.teamId, bearerToken);
         player.update(request);
         return player.response();
     }
@@ -70,7 +78,17 @@ public class PlayerService {
         actor.requireRole("ADMIN", "COACH");
         Player player = find(id);
         actor.requireTeam(player.teamId);
-        players.delete(player);
+        player.archived = true;
+    }
+
+    @Transactional
+    public PlayerResponse restore(Actor actor, UUID id, String bearerToken) {
+        actor.requireRole("ADMIN", "COACH");
+        Player player = find(id);
+        actor.requireTeam(player.teamId);
+        teams.requireActiveTeam(player.teamId, bearerToken);
+        player.archived = false;
+        return player.response();
     }
 
     private Player find(UUID id) {

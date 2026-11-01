@@ -3,8 +3,11 @@ package com.smartfootball.training;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
@@ -30,10 +33,57 @@ class TeamDirectoryTest {
     void forwardsCallerBearerTokenForTeamValidation() {
         server.expect(requestTo("http://academy.example/api/v1/teams/" + team))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer test-token"))
-                .andRespond(withStatus(HttpStatus.OK));
+                .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"id\":\"" + team + "\",\"archived\":false}"));
 
         directory.requireExists(team, ScheduleServiceTest.jwt("COACH", team));
         server.verify();
+    }
+
+    @Test
+    void archivedTeamCannotReceiveNewSchedules() {
+        server.expect(requestTo("http://academy.example/api/v1/teams/" + team))
+                .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"id\":\"" + team + "\",\"archived\":true}"));
+        assertThatThrownBy(() -> directory.requireActiveExists(team, ScheduleServiceTest.jwt("ADMIN")))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {301, 302, 307, 308})
+    void redirectsDoNotProveAValidReference(int status) {
+        server.expect(requestTo("http://academy.example/api/v1/teams/" + team))
+                .andRespond(withStatus(HttpStatus.valueOf(status)));
+        assertThatThrownBy(() -> directory.requireActiveExists(team, ScheduleServiceTest.jwt("ADMIN")))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "{}", "invalid", "[]", "{\"id\":null,\"archived\":false}",
+            "{\"id\":\"00000000-0000-0000-0000-000000000001\",\"archived\":false}"})
+    void emptyMalformedOrMismatchedBodiesFailClosed(String body) {
+        server.expect(requestTo("http://academy.example/api/v1/teams/" + team))
+                .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON).body(body));
+        assertThatThrownBy(() -> directory.requireActiveExists(team, ScheduleServiceTest.jwt("ADMIN")))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
+    }
+
+    @Test
+    void absentArchiveFlagFailsClosed() {
+        server.expect(requestTo("http://academy.example/api/v1/teams/" + team))
+                .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON).body("{\"id\":\"" + team + "\"}"));
+        assertThatThrownBy(() -> directory.requireActiveExists(team, ScheduleServiceTest.jwt("ADMIN")))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"false\"", "0", "null", "{}", "[]"})
+    void archiveFlagCannotBeCoercedFromOtherJsonTypes(String archiveValue) {
+        server.expect(requestTo("http://academy.example/api/v1/teams/" + team))
+                .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"id\":\"" + team + "\",\"archived\":" + archiveValue + "}"));
+        assertThatThrownBy(() -> directory.requireActiveExists(team, ScheduleServiceTest.jwt("ADMIN")))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
     }
 
     @Test

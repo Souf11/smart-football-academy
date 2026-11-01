@@ -5,11 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -33,11 +36,65 @@ class TeamClientTest {
         AtomicReference<String> bearer = new AtomicReference<>();
         server.createContext("/api/v1/teams/" + id, exchange -> {
             bearer.set(exchange.getRequestHeaders().getFirst("Authorization"));
-            exchange.sendResponseHeaders(200, -1);
+            byte[] body = ("{\"id\":\"" + id + "\",\"archived\":false}").getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
             exchange.close();
         });
         client.requireTeam(id, "verified-token");
         assertThat(bearer.get()).isEqualTo("Bearer verified-token");
+    }
+
+    @Test
+    void archivedTeamRejectsNewPlayersButPreservesExistingProfileUpdates() {
+        UUID id = UUID.randomUUID();
+        respond(200, "{\"id\":\"" + id + "\",\"archived\":true}");
+        assertThatThrownBy(() -> client.requireActiveTeam(id, "token"))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+        client.requireExistingTeam(id, "token");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {301, 302, 307, 308})
+    void redirectsAreNeverAcceptedAsValidTeamReferences(int status) {
+        respond(status, "{}");
+        assertStatus(503);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "{}", "not-json", "[]", "{\"id\":null,\"archived\":false}",
+            "{\"id\":\"00000000-0000-0000-0000-000000000001\",\"archived\":false}"})
+    void emptyMalformedAndMismatchedReferencesFailClosed(String body) {
+        respond(200, body);
+        assertStatus(503);
+    }
+
+    @Test
+    void absentArchiveFlagIsAnInvalidReference() {
+        UUID id = UUID.randomUUID();
+        respond(200, "{\"id\":\"" + id + "\"}");
+        assertThatThrownBy(() -> client.requireExistingTeam(id, "token"))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"false\"", "0", "null", "{}", "[]"})
+    void archiveFlagMustBeAnExplicitJsonBoolean(String archiveValue) {
+        UUID id = UUID.randomUUID();
+        respond(200, "{\"id\":\"" + id + "\",\"archived\":" + archiveValue + "}");
+        assertThatThrownBy(() -> client.requireExistingTeam(id, "token"))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
+    }
+
+    private void respond(int status, String json) {
+        server.createContext("/api/v1/teams/", exchange -> {
+            byte[] body = json.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(status, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
     }
 
     @Test
