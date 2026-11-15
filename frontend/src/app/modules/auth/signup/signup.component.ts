@@ -4,7 +4,10 @@ import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Va
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
-import { LogoComponent } from '../../../shared/ui/logo/logo.component';
+import { AuthBrandComponent } from '../../../shared/ui/auth-brand/auth-brand.component';
+import { AuthAlertComponent } from '../../../shared/ui/auth-alert/auth-alert.component';
+import { PasswordFieldComponent } from '../../../shared/ui/password-field/password-field.component';
+import { SubmitButtonComponent } from '../../../shared/ui/submit-button/submit-button.component';
 
 type Profile = 'parent' | 'player';
 
@@ -29,19 +32,22 @@ function passwordsMatch(control: AbstractControl): ValidationErrors | null {
 @Component({
   selector: 'sfa-signup',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, IconComponent, LogoComponent],
+  imports: [
+    CommonModule,
+    ReactiveFormsModule,
+    RouterLink,
+    IconComponent,
+    AuthBrandComponent,
+    AuthAlertComponent,
+    PasswordFieldComponent,
+    SubmitButtonComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex min-h-screen flex-col bg-white lg:flex-row">
       <!-- Hero -->
       <div class="relative overflow-hidden bg-night-900 px-6 pb-16 pt-10 text-white lg:flex lg:w-1/2 lg:flex-col lg:justify-between lg:px-16 lg:py-14">
-        <a routerLink="/connexion" class="flex items-center gap-3">
-          <sfa-logo [size]="40" />
-          <span class="font-display leading-none">
-            <span class="block text-lg font-bold tracking-wide">SMART FOOTBALL</span>
-            <span class="block text-xs font-semibold tracking-[0.2em] text-amber-600">ACADEMY</span>
-          </span>
-        </a>
+        <sfa-auth-brand [light]="true" />
 
         <div class="hidden lg:block">
           <h2 class="font-display text-5xl font-extrabold uppercase leading-[0.95]">
@@ -136,19 +142,13 @@ function passwordsMatch(control: AbstractControl): ValidationErrors | null {
 
             <div>
               <label class="mb-1.5 block text-sm font-semibold text-night-900">Mot de passe</label>
-              <div class="relative">
-                <sfa-icon name="lock" [size]="17" class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-night-900/35" />
-                <input
-                  formControlName="password"
-                  [type]="showPassword() ? 'text' : 'password'"
-                  placeholder="Au moins 8 caractères"
-                  class="input-field pl-10 pr-10"
-                  autocomplete="new-password"
-                />
-                <button type="button" (click)="showPassword.set(!showPassword())" class="absolute right-3.5 top-1/2 -translate-y-1/2 text-night-900/40 hover:text-night-900">
-                  <sfa-icon [name]="showPassword() ? 'eye-off' : 'eye'" [size]="17" />
-                </button>
-              </div>
+              <sfa-password-field
+                formControlName="password"
+                placeholder="Au moins 8 caractères"
+                autocomplete="new-password"
+                [visible]="showPassword()"
+                (toggleVisibility)="showPassword.set($event)"
+              />
               <div class="mt-2 flex gap-1.5">
                 @for (segment of [0, 1, 2, 3]; track segment) {
                   <span class="h-1.5 flex-1 rounded-full" [class]="segment < passwordStrength() ? strengthColor() : 'bg-night-900/10'"></span>
@@ -161,16 +161,13 @@ function passwordsMatch(control: AbstractControl): ValidationErrors | null {
 
             <div>
               <label class="mb-1.5 block text-sm font-semibold text-night-900">Confirmer le mot de passe</label>
-              <div class="relative">
-                <sfa-icon name="lock" [size]="17" class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-night-900/35" />
-                <input
-                  formControlName="confirmPassword"
-                  [type]="showPassword() ? 'text' : 'password'"
-                  placeholder="Retapez le mot de passe"
-                  class="input-field pl-10"
-                  autocomplete="new-password"
-                />
-              </div>
+              <sfa-password-field
+                formControlName="confirmPassword"
+                placeholder="Retapez le mot de passe"
+                autocomplete="new-password"
+                [visible]="showPassword()"
+                [showToggle]="false"
+              />
               @if (form.errors?.['mismatch'] && form.controls.confirmPassword.touched) {
                 <p class="mt-1.5 text-xs font-medium text-rose-600">Les mots de passe ne correspondent pas.</p>
               }
@@ -183,18 +180,10 @@ function passwordsMatch(control: AbstractControl): ValidationErrors | null {
             </label>
 
             @if (errorMessage()) {
-              <div class="flex items-center gap-2 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
-                <sfa-icon name="alert-circle" [size]="16" />
-                {{ errorMessage() }}
-              </div>
+              <sfa-auth-alert tone="error">{{ errorMessage() }}</sfa-auth-alert>
             }
 
-            <button type="submit" class="btn-primary w-full" [disabled]="form.invalid || loading()">
-              {{ loading() ? 'Création...' : 'Créer mon compte' }}
-              @if (!loading()) {
-                <sfa-icon name="arrow-right" [size]="16" />
-              }
-            </button>
+            <sfa-submit-button label="Créer mon compte" loadingLabel="Création..." [loading]="loading()" [disabled]="form.invalid" />
           </form>
 
           <p class="mt-6 text-center text-sm text-night-900/60 lg:hidden">
@@ -272,7 +261,7 @@ export class SignupComponent {
       .subscribe({
         next: () => {
           this.loading.set(false);
-          this.router.navigate(['/connexion'], { queryParams: { inscription: 'success' } });
+          void this.router.navigate(['/connexion'], { queryParams: { inscription: 'success' } });
         },
         error: (err: Error) => {
           this.loading.set(false);

@@ -1,14 +1,23 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { Observable, of, throwError } from 'rxjs';
-import { delay, map, tap } from 'rxjs/operators';
+import { Observable, from, of, throwError } from 'rxjs';
+import { delay, map, switchMap, tap } from 'rxjs/operators';
 import { AuthenticatedUser, LoginCredentials, SignupPayload, UserRole } from '../models/user.model';
 
 interface StoredAccount extends AuthenticatedUser {
-  password: string;
+  passwordHash: string;
 }
 
 const STORAGE_KEY = 'sfa.auth.session';
 const ACCOUNTS_KEY = 'sfa.auth.accounts';
+
+// No backend exists yet: accounts are seeded client-side for the prototype, so only
+// the SHA-256 digest is kept in source/storage, never the plaintext password.
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+}
 
 const SEED_ACCOUNTS: StoredAccount[] = [
   {
@@ -20,7 +29,7 @@ const SEED_ACCOUNTS: StoredAccount[] = [
     role: 'coach',
     teamIds: ['u15'],
     requiresTwoFactor: true,
-    password: 'Academy2026!',
+    passwordHash: 'a13a64abe7e1f9a8668cf47073eb74d0d095ae93fc413e089cb780ee68a3f469',
   },
   {
     id: 'usr-direction',
@@ -31,7 +40,7 @@ const SEED_ACCOUNTS: StoredAccount[] = [
     role: 'admin',
     teamIds: ['u9', 'u11', 'u13', 'u15', 'u17', 'u19'],
     requiresTwoFactor: true,
-    password: 'Academy2026!',
+    passwordHash: 'a13a64abe7e1f9a8668cf47073eb74d0d095ae93fc413e089cb780ee68a3f469',
   },
 ];
 
@@ -69,20 +78,23 @@ export class AuthService {
         : a.phone?.replace(/\s+/g, '') === credentials.identifier.replace(/\s+/g, '')
     );
 
-    if (!account || account.password !== credentials.password) {
+    if (!account) {
       return throwError(() => new Error('Adresse e-mail/téléphone ou mot de passe incorrect.')).pipe(delay(500));
     }
 
-    return of(account).pipe(
+    return from(sha256Hex(credentials.password)).pipe(
       delay(650),
-      tap((acc) => {
-        if (acc.requiresTwoFactor) {
-          this._pendingUser.set(this.stripPassword(acc));
-        } else {
-          this.completeSession(this.stripPassword(acc), credentials.rememberMe);
+      switchMap((passwordHash) => {
+        if (passwordHash !== account.passwordHash) {
+          return throwError(() => new Error('Adresse e-mail/téléphone ou mot de passe incorrect.'));
         }
-      }),
-      map((acc) => ({ requiresTwoFactor: acc.requiresTwoFactor }))
+        if (account.requiresTwoFactor) {
+          this._pendingUser.set(this.stripPassword(account));
+        } else {
+          this.completeSession(this.stripPassword(account), credentials.rememberMe);
+        }
+        return of({ requiresTwoFactor: account.requiresTwoFactor });
+      })
     );
   }
 
@@ -109,21 +121,24 @@ export class AuthService {
       return throwError(() => new Error('Un compte existe déjà avec cette adresse e-mail.')).pipe(delay(400));
     }
     const role: UserRole = payload.profile === 'parent' ? 'parent' : 'player';
-    const newAccount: StoredAccount = {
-      id: `usr-${Date.now()}`,
-      firstName: payload.firstName,
-      lastName: payload.lastName,
-      email: payload.email,
-      phone: payload.phone,
-      role,
-      teamIds: [],
-      requiresTwoFactor: false,
-      password: payload.password,
-    };
-    return of(newAccount).pipe(
+
+    return from(sha256Hex(payload.password)).pipe(
       delay(700),
-      tap(() => this.persistAccounts([...accounts, newAccount])),
-      map((acc) => this.stripPassword(acc))
+      map(
+        (passwordHash): StoredAccount => ({
+          id: `usr-${Date.now()}`,
+          firstName: payload.firstName,
+          lastName: payload.lastName,
+          email: payload.email,
+          phone: payload.phone,
+          role,
+          teamIds: [],
+          requiresTwoFactor: false,
+          passwordHash,
+        })
+      ),
+      tap((newAccount) => this.persistAccounts([...accounts, newAccount])),
+      map((newAccount) => this.stripPassword(newAccount))
     );
   }
 
@@ -159,7 +174,7 @@ export class AuthService {
   }
 
   private stripPassword(account: StoredAccount): AuthenticatedUser {
-    const { password: _password, ...rest } = account;
+    const { passwordHash: _passwordHash, ...rest } = account;
     return rest;
   }
 }

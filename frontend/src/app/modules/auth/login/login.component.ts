@@ -4,7 +4,10 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
-import { LogoComponent } from '../../../shared/ui/logo/logo.component';
+import { AuthBrandComponent } from '../../../shared/ui/auth-brand/auth-brand.component';
+import { AuthAlertComponent } from '../../../shared/ui/auth-alert/auth-alert.component';
+import { PasswordFieldComponent } from '../../../shared/ui/password-field/password-field.component';
+import { SubmitButtonComponent } from '../../../shared/ui/submit-button/submit-button.component';
 import { PitchPreviewComponent } from '../../../shared/ui/pitch-preview/pitch-preview.component';
 
 type Channel = 'email' | 'phone';
@@ -12,19 +15,23 @@ type Channel = 'email' | 'phone';
 @Component({
   selector: 'sfa-login',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, IconComponent, LogoComponent, PitchPreviewComponent],
+  imports: [
+    CommonModule,
+    ReactiveFormsModule,
+    RouterLink,
+    IconComponent,
+    AuthBrandComponent,
+    AuthAlertComponent,
+    PasswordFieldComponent,
+    SubmitButtonComponent,
+    PitchPreviewComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex min-h-screen flex-col bg-white lg:flex-row">
       <!-- Hero -->
       <div class="relative overflow-hidden bg-night-900 px-6 pb-16 pt-10 text-white lg:flex lg:w-1/2 lg:flex-col lg:justify-between lg:px-16 lg:py-14">
-        <a routerLink="/connexion" class="flex items-center gap-3">
-          <sfa-logo [size]="40" />
-          <span class="font-display leading-none">
-            <span class="block text-lg font-bold tracking-wide">SMART FOOTBALL</span>
-            <span class="block text-xs font-semibold tracking-[0.2em] text-amber-600">ACADEMY</span>
-          </span>
-        </a>
+        <sfa-auth-brand [light]="true" />
 
         <div class="hidden lg:block">
           <sfa-pitch-preview />
@@ -60,9 +67,8 @@ type Channel = 'email' | 'phone';
           <p class="mt-2 hidden text-night-900/60 lg:block">Accédez à votre espace joueur, parent ou staff.</p>
 
           @if (signupSuccess()) {
-            <div class="mt-5 flex items-center gap-2 rounded-xl bg-pitch-50 px-4 py-3 text-sm text-pitch-700">
-              <sfa-icon name="check-circle" [size]="16" />
-              Compte créé avec succès. Vous pouvez vous connecter.
+            <div class="mt-5">
+              <sfa-auth-alert tone="success">Compte créé avec succès. Vous pouvez vous connecter.</sfa-auth-alert>
             </div>
           }
 
@@ -108,23 +114,13 @@ type Channel = 'email' | 'phone';
 
             <div>
               <label class="mb-1.5 block text-sm font-semibold text-night-900">Mot de passe</label>
-              <div class="relative">
-                <sfa-icon name="lock" [size]="17" class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-night-900/35" />
-                <input
-                  formControlName="password"
-                  [type]="showPassword() ? 'text' : 'password'"
-                  placeholder="Votre mot de passe"
-                  class="input-field pl-10 pr-10"
-                  autocomplete="current-password"
-                />
-                <button
-                  type="button"
-                  (click)="showPassword.set(!showPassword())"
-                  class="absolute right-3.5 top-1/2 -translate-y-1/2 text-night-900/40 hover:text-night-900"
-                >
-                  <sfa-icon [name]="showPassword() ? 'eye-off' : 'eye'" [size]="17" />
-                </button>
-              </div>
+              <sfa-password-field
+                formControlName="password"
+                placeholder="Votre mot de passe"
+                autocomplete="current-password"
+                [visible]="showPassword()"
+                (toggleVisibility)="showPassword.set($event)"
+              />
             </div>
 
             <div class="flex items-center justify-between text-sm">
@@ -136,18 +132,10 @@ type Channel = 'email' | 'phone';
             </div>
 
             @if (errorMessage()) {
-              <div class="flex items-center gap-2 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-600">
-                <sfa-icon name="alert-circle" [size]="16" />
-                {{ errorMessage() }}
-              </div>
+              <sfa-auth-alert tone="error">{{ errorMessage() }}</sfa-auth-alert>
             }
 
-            <button type="submit" class="btn-primary w-full" [disabled]="form.invalid || loading()">
-              {{ loading() ? 'Connexion...' : 'Se connecter' }}
-              @if (!loading()) {
-                <sfa-icon name="arrow-right" [size]="16" />
-              }
-            </button>
+            <sfa-submit-button label="Se connecter" loadingLabel="Connexion..." [loading]="loading()" [disabled]="form.invalid" />
 
             <div class="flex items-start gap-3 rounded-xl bg-mist p-4 text-sm text-night-900/70">
               <sfa-icon name="shield-check" [size]="18" class="mt-0.5 shrink-0 text-pitch" />
@@ -207,10 +195,10 @@ export class LoginComponent {
       next: ({ requiresTwoFactor }) => {
         this.loading.set(false);
         if (requiresTwoFactor) {
-          this.router.navigate(['/verification-2fa']);
+          void this.router.navigate(['/verification-2fa']);
         } else {
           const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl') ?? '/tableau-de-bord';
-          this.router.navigateByUrl(returnUrl);
+          void this.router.navigateByUrl(returnUrl);
         }
       },
       error: (err: Error) => {
