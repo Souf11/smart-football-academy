@@ -1,8 +1,110 @@
+server:
+  port: ${SERVER_PORT:8080}
 spring:
   application:
     name: api-gateway
-server:
-  port: 8080
+  main:
+    web-application-type: reactive
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8081/realms/smart-football-realm}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8081/realms/smart-football-realm/protocol/openid-connect/certs}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  cloud:
+    gateway:
+      httpclient:
+        connect-timeout: 2000
+        response-timeout: 30s
+      default-filters:
+      - RemoveRequestHeader=X-Academy-Id
+      - RemoveRequestHeader=X-User-Id
+      - RemoveRequestHeader=X-User-Roles
+      - name: RequestRateLimiter
+        args:
+          key-resolver: '#{@principalKeyResolver}'
+          redis-rate-limiter.replenishRate: ${API_RATE_PER_SECOND:20}
+          redis-rate-limiter.burstCapacity: ${API_RATE_BURST:40}
+      routes:
+      - id: academy
+        uri: ${ACADEMY_SERVICE_URL:http://localhost:8091}
+        predicates:
+        - Path=/api/v1/branches/**,/api/v1/facilities/**,/api/v1/coaches/**,/api/v1/teams/**,/api/v1/settings/**,/api/v1/academies/**,/api/v1/seasons/**,/api/v1/auth/**,/api/v1/dashboard,/api/v1/invitations/**,/api/v1/memberships/**
+      - id: players
+        uri: ${PLAYER_SERVICE_URL:http://localhost:8091}
+        predicates:
+        - Path=/api/v1/players/**,/api/v1/player-documents/**,/api/v1/evaluation-criteria/**,/api/v1/enrollments/**,/api/v1/player-preregistrations/**
+      - id: training-match
+        uri: ${TRAINING_SERVICE_URL:http://localhost:8083}
+        predicates:
+        - Path=/api/v1/trainings/**,/api/v1/matches/**,/api/v1/drills/**,/api/v1/exercises/**
+      - id: video
+        uri: ${VIDEO_SERVICE_URL:http://localhost:8084}
+        predicates:
+        - Path=/api/v1/videos/**
+      - id: analytics
+        uri: ${ANALYTICS_SERVICE_URL:http://localhost:8085}
+        predicates:
+        - Path=/api/v1/analytics/**
+      - id: notifications
+        uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8086}
+        predicates:
+        - Path=/api/v1/notifications/**,/api/v1/announcements/**,/api/v1/messages/**
+      - id: medical
+        uri: ${MEDICAL_SERVICE_URL:http://localhost:8087}
+        predicates:
+        - Path=/api/v1/medical/**
+      - id: payments
+        uri: ${PAYMENT_SERVICE_URL:http://localhost:8088}
+        predicates:
+        - Path=/api/v1/payments/**,/api/v1/payment-webhooks/**,/api/v1/payment-plans/**
+      - id: openapi-academy
+        uri: ${ACADEMY_SERVICE_URL:http://localhost:8091}
+        predicates:
+        - Path=/api/v1/openapi/academy
+        filters:
+        - SetPath=/v3/api-docs
+      - id: openapi-training
+        uri: ${TRAINING_SERVICE_URL:http://localhost:8083}
+        predicates:
+        - Path=/api/v1/openapi/training
+        filters:
+        - SetPath=/v3/api-docs
+      - id: openapi-video
+        uri: ${VIDEO_SERVICE_URL:http://localhost:8084}
+        predicates:
+        - Path=/api/v1/openapi/video
+        filters:
+        - SetPath=/v3/api-docs
+      - id: openapi-analytics
+        uri: ${ANALYTICS_SERVICE_URL:http://localhost:8085}
+        predicates:
+        - Path=/api/v1/openapi/analytics
+        filters:
+        - SetPath=/v3/api-docs
+      - id: openapi-notification
+        uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8086}
+        predicates:
+        - Path=/api/v1/openapi/notification
+        filters:
+        - SetPath=/v3/api-docs
+      - id: openapi-medical
+        uri: ${MEDICAL_SERVICE_URL:http://localhost:8087}
+        predicates:
+        - Path=/api/v1/openapi/medical
+        filters:
+        - SetPath=/v3/api-docs
+      - id: openapi-payment
+        uri: ${PAYMENT_SERVICE_URL:http://localhost:8088}
+        predicates:
+        - Path=/api/v1/openapi/payment
+        filters:
+        - SetPath=/v3/api-docs
 management:
   endpoints:
     web:
@@ -10,4 +112,11 @@ management:
         include: health,info,prometheus
   endpoint:
     health:
-      show-details: always
+      show-details: when_authorized
+      probes:
+        enabled: true
+sfa:
+  security:
+    audience: ${KEYCLOAK_AUDIENCE:sfa-gateway}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200,http://localhost:8100,capacitor://localhost}

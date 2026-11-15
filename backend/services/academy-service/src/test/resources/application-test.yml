@@ -1,0 +1,28 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:academy-service-tests;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    locations: classpath:db/common,classpath:db/migration
+  rabbitmq:
+    listener:
+      simple:
+        auto-startup: false
+sfa:
+  security:
+    require-staff-mfa: false
+  messaging:
+    dispatch-enabled: false
+    listeners-enabled: false
+  payment:
+    reminders-enabled: false
+  storage:
+    access-key: test-minio
+    secret-key: test-minio-secret
+  medical:
+    encryption-key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=

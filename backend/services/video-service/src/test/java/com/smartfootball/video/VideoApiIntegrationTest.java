@@ -1,0 +1,160 @@
+package com.smartfootball.video;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.time.Instant;
+import com.smartfootball.common.tenant.TenantContext;
+import com.smartfootball.common.tenant.TenantOperations;
+import com.smartfootball.common.messaging.EventPublisher;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
+import static org.assertj.core.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest(properties = {
+    "spring.datasource.url=jdbc:h2:mem:video-test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
+    "spring.datasource.username=sa", "spring.datasource.password=", "spring.datasource.driver-class-name=org.h2.Driver",
+    "sfa.messaging.dispatch-enabled=false", "sfa.analysis.dispatch-enabled=false",
+    "sfa.analysis.result-listener-enabled=false", "sfa.storage.retention-enabled=false",
+    "sfa.security.require-staff-mfa=false", "spring.rabbitmq.listener.simple.auto-startup=false"
+})
+@AutoConfigureMockMvc
+class VideoApiIntegrationTest {
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper mapper;
+    @MockBean VideoStorage storage;
+    @MockBean PlayerConsentClient consent;
+    @MockBean JwtDecoder decoder;
+    @Autowired RetentionPolicyService policy;
+    @Autowired VideoRepository videos;
+    @Autowired TransactionTemplate transaction;
+    @Autowired EventPublisher events;
+    @Autowired JdbcTemplate jdbc;
+    private final UUID academy = UUID.randomUUID(), team = UUID.randomUUID();
+    private RequestPostProcessor coach(UUID tenant, UUID teamId) {
+        return jwt().jwt(j -> j.subject("coach").claim("academy_id", tenant.toString())
+                .claim("team_ids", List.of(teamId.toString())))
+                .authorities(new SimpleGrantedAuthority("ROLE_COACH"));
+    }
+    private UUID upload() throws Exception {
+        byte[] bytes = new byte[] {0,0,0,12,'f','t','y','p','i','s','o','m'};
+        var metadata = new MockMultipartFile("metadata", "metadata.json", "application/json",
+                mapper.writeValueAsBytes(new VideoDtos.UploadMetadata(team, null, "U15 training", "U15")));
+        var file = new MockMultipartFile("file", "../unsafe.mp4", "video/mp4", bytes);
+        var result = mvc.perform(multipart("/api/v1/videos").file(metadata).file(file).with(coach(academy, team)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.sizeBytes").value(12))
+                .andReturn();
+        return UUID.fromString(mapper.readTree(result.getResponse().getContentAsString()).path("id").asText());
+    }
+    @Test void uploadPersistsAndQueuesExactlyOnePendingAnalysis() throws Exception {
+        UUID id = upload();
+        mvc.perform(get("/api/v1/videos/{id}/jobs", id).with(coach(academy, team)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].status").value("QUEUED"))
+                .andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(post("/api/v1/videos/{id}/analysis", id).with(coach(academy, team)))
+                .andExpect(status().isConflict());
+        verify(storage).put(argThat(key -> key.startsWith(academy + "/")), any(), eq(12L), eq("video/mp4"));
+    }
+    @Test void spoofedMimeIsRejectedBeforeObjectStorage() throws Exception {
+        var metadata = new MockMultipartFile("metadata", "metadata.json", "application/json",
+                mapper.writeValueAsBytes(new VideoDtos.UploadMetadata(team, null, "Unsafe", "U15")));
+        var file = new MockMultipartFile("file", "fake.mp4", "video/mp4", "executable".getBytes(StandardCharsets.UTF_8));
+        mvc.perform(multipart("/api/v1/videos").file(metadata).file(file).with(coach(academy, team)))
+                .andExpect(status().isUnsupportedMediaType());
+        verify(storage, never()).put(any(), any(), anyLong(), any());
+    }
+    @Test void coachCannotListAnotherTeamAndParentCannotUpload() throws Exception {
+        mvc.perform(get("/api/v1/videos").param("teamId", team.toString()).with(coach(academy, UUID.randomUUID())))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/videos").param("teamId", team.toString())
+                .with(jwt().jwt(j -> j.claim("academy_id", academy.toString())).authorities(new SimpleGrantedAuthority("ROLE_PARENT"))))
+                .andExpect(status().isForbidden());
+    }
+    @Test void tenantCannotReadAnotherAcademysVideoEvenWithSameTeamClaim() throws Exception {
+        UUID id = upload();
+        mvc.perform(get("/api/v1/videos/{id}", id).with(coach(UUID.randomUUID(), team)))
+                .andExpect(status().isForbidden());
+    }
+    @Test void presignedUploadMustBeVerifiedBeforeAnalysisAndDownloadIsDisabled() throws Exception {
+        when(storage.uploadUrl(any(), any())).thenReturn("https://storage.example/private-upload");
+        var input = new VideoDtos.PresignedUpload(new VideoDtos.UploadMetadata(team, null, "Match", "U15"), "video/mp4", 12);
+        var result = mvc.perform(post("/api/v1/videos/uploads").contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsBytes(input)).with(coach(academy, team)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.expiresInSeconds").value(900)).andReturn();
+        UUID id = UUID.fromString(mapper.readTree(result.getResponse().getContentAsString()).path("videoId").asText());
+        mvc.perform(post("/api/v1/videos/{id}/analysis", id).with(coach(academy, team))).andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/videos/{id}/complete", id).with(coach(academy, team))).andExpect(status().isOk());
+        verify(storage).verify(any(), eq(12L), eq("video/mp4"));
+        mvc.perform(get("/api/v1/videos/{id}/download", id).with(coach(academy, team))).andExpect(status().isForbidden());
+    }
+    @Test void unauthenticatedRequestsAreRejected() throws Exception {
+        mvc.perform(get("/api/v1/videos").param("teamId", team.toString())).andExpect(status().isUnauthorized());
+    }
+    @Test void multipartUploadCanResumeAndRejectsMissingPartsBeforeCompleting() throws Exception {
+        when(storage.startMultipart(any(), any())).thenReturn("s3-upload-id");
+        when(storage.partUploadUrl(any(), any(), anyInt())).thenReturn("https://storage.example/signed-part");
+        var input = new VideoDtos.PresignedUpload(new VideoDtos.UploadMetadata(team, null, "Full match", "U15"),
+                "video/mp4", VideoService.PART_SIZE + 12);
+        var result = mvc.perform(post("/api/v1/videos/multipart-uploads").contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsBytes(input)).with(coach(academy, team)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.uploadId").value("s3-upload-id")).andReturn();
+        UUID id = UUID.fromString(mapper.readTree(result.getResponse().getContentAsString()).path("videoId").asText());
+        mvc.perform(get("/api/v1/videos/{id}/upload-session", id).with(coach(academy, team)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.partSizeBytes").value(VideoService.PART_SIZE));
+        mvc.perform(get("/api/v1/videos/{id}/parts/2", id).with(coach(academy, team)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.expiresInSeconds").value(900));
+        mvc.perform(get("/api/v1/videos/{id}/parts/3", id).with(coach(academy, team))).andExpect(status().isBadRequest());
+        var one = new VideoDtos.PartETag(1, "0123456789abcdef0123456789abcdef");
+        var two = new VideoDtos.PartETag(2, "fedcba9876543210fedcba9876543210");
+        mvc.perform(post("/api/v1/videos/{id}/complete-multipart", id).with(coach(academy, team))
+                .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsBytes(new VideoDtos.CompleteMultipart(List.of(one)))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/videos/{id}/complete-multipart", id).with(coach(academy, team))
+                .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsBytes(new VideoDtos.CompleteMultipart(List.of(two, one)))))
+                .andExpect(status().isOk());
+        verify(storage).completeMultipart(any(), eq("s3-upload-id"), eq(List.of(one, two)));
+        mvc.perform(get("/api/v1/videos/{id}/jobs", id).with(coach(academy, team)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+    }
+    @Test void retentionSettingsAreTenantScopedIdempotentAndNewestWins() {
+        UUID eventId = UUID.randomUUID(); Instant now = Instant.now();
+        TenantContext.runAs(academy, () -> {
+            assertThat(policy.days()).isEqualTo(365);
+            policy.update(eventId, now, 30);
+            policy.update(eventId, now.plusSeconds(1), 120);
+            policy.update(UUID.randomUUID(), now.minusSeconds(60), 90);
+            assertThat(policy.days()).isEqualTo(30);
+        });
+        TenantContext.runAs(UUID.randomUUID(), () -> assertThat(policy.days()).isEqualTo(365));
+    }
+    @Test void shorterAcademyRetentionDeletesExistingObjectsAndLeavesTombstoneMetadata() throws Exception {
+        UUID id = upload();
+        jdbc.update("update video_asset set created_at = ? where id = ? and academy_id = ?",
+                java.sql.Timestamp.from(Instant.now().minusSeconds(40 * 86400L)), id, academy);
+        TenantContext.runAs(academy, () -> policy.update(UUID.randomUUID(), Instant.now(), 30));
+        TenantOperations tenants = mock(TenantOperations.class);
+        doAnswer(call -> {
+            java.util.function.Consumer<UUID> callback = call.getArgument(0);
+            TenantContext.runAs(academy, () -> callback.accept(academy));
+            return null;
+        }).when(tenants).forEachTenant(any());
+        new VideoRetention(videos, storage, tenants, transaction, events, policy).purge();
+        verify(storage).delete(argThat(key -> key.endsWith(id.toString())));
+        TenantContext.runAs(academy, () -> assertThat(videos.findById(id).orElseThrow().state).isEqualTo(VideoAsset.State.DELETED));
+    }
+}

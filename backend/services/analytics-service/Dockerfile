@@ -1,6 +1,15 @@
+FROM maven:3.9.12-eclipse-temurin-21 AS build
+WORKDIR /workspace
+COPY pom.xml ./pom.xml
+COPY common-library ./common-library
+COPY services ./services
+RUN mvn -B -q -pl services/analytics-service -am -DskipTests package
+
 FROM eclipse-temurin:21-jre-alpine
+RUN addgroup -S academy && adduser -S -G academy academy
 WORKDIR /app
-ARG JAR_FILE=services/analytics-service/target/*.jar
-COPY $JAR_FILE app.jar
+COPY --from=build /workspace/services/analytics-service/target/*-SNAPSHOT.jar app.jar
+USER academy
+ENV SERVER_PORT=8080
 EXPOSE 8080
-ENTRYPOINT ["java", "-Djava.security.egd=file:/dev/./urandom", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]

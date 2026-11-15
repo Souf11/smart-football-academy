@@ -1,0 +1,136 @@
+{
+  "date": "2026-11-16",
+  "command": ".\\mvnw.cmd -B test",
+  "java": "21.0.13",
+  "mavenResult": "BUILD SUCCESS",
+  "completedAtUtc": "2026-11-15T23:56:20Z",
+  "total": {
+    "tests": 127,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "modules": [
+    {
+      "module": "common-library",
+      "tests": 13,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "lineCoverage": {
+        "covered": 148,
+        "missed": 98,
+        "percent": 60.2
+      }
+    },
+    {
+      "module": "academy-service",
+      "tests": 21,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "lineCoverage": {
+        "covered": 224,
+        "missed": 75,
+        "percent": 74.9
+      }
+    },
+    {
+      "module": "analytics-service",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "lineCoverage": {
+        "covered": 186,
+        "missed": 98,
+        "percent": 65.5
+      }
+    },
+    {
+      "module": "api-gateway",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "lineCoverage": {
+        "covered": 20,
+        "missed": 11,
+        "percent": 64.5
+      }
+    },
+    {
+      "module": "medical-service",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "lineCoverage": {
+        "covered": 102,
+        "missed": 29,
+        "percent": 77.9
+      }
+    },
+    {
+      "module": "notification-service",
+      "tests": 14,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "lineCoverage": {
+        "covered": 151,
+        "missed": 48,
+        "percent": 75.9
+      }
+    },
+    {
+      "module": "payment-service",
+      "tests": 21,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "lineCoverage": {
+        "covered": 216,
+        "missed": 47,
+        "percent": 82.1
+      }
+    },
+    {
+      "module": "player-service",
+      "tests": 16,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "lineCoverage": {
+        "covered": 291,
+        "missed": 108,
+        "percent": 72.9
+      }
+    },
+    {
+      "module": "training-match-service",
+      "tests": 13,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "lineCoverage": {
+        "covered": 171,
+        "missed": 62,
+        "percent": 73.4
+      }
+    },
+    {
+      "module": "video-service",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "lineCoverage": {
+        "covered": 199,
+        "missed": 181,
+        "percent": 52.4
+      }
+    }
+  ],
+  "limits": "Test results and JaCoCo line coverage do not certify frontend integration, AI quality, provider acceptance or production SLOs."
+}

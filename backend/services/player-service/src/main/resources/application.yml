@@ -1,8 +1,67 @@
 spring:
   application:
     name: player-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/player_db}
+    username: ${DB_USERNAME:sfa_player}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    locations: classpath:db/common,classpath:db/migration,classpath:db/tenant/{vendor}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8081/realms/smart-football-realm}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8081/realms/smart-football-realm/protocol/openid-connect/certs}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          initial-interval: 1000
+          max-attempts: 5
+          multiplier: 2
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  servlet:
+    multipart:
+      max-file-size: ${MAX_UPLOAD_SIZE:8GB}
+      max-request-size: ${MAX_UPLOAD_SIZE:8GB}
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.connectiontimeout: 3000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
 server:
-  port: 8080
+  port: ${SERVER_PORT:8082}
+  error:
+    include-message: never
+    include-stacktrace: never
+  shutdown: graceful
 management:
   endpoints:
     web:
@@ -10,4 +69,47 @@ management:
         include: health,info,prometheus
   endpoint:
     health:
-      show-details: always
+      show-details: when_authorized
+      probes:
+        enabled: true
+springdoc:
+  api-docs:
+    enabled: ${OPENAPI_ENABLED:true}
+sfa:
+  security:
+    audience: ${KEYCLOAK_AUDIENCE:sfa-gateway}
+    require-staff-mfa: ${REQUIRE_STAFF_MFA:true}
+  player-service-url: ${PLAYER_SERVICE_URL:http://localhost:8091}
+  storage:
+    endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+    public-endpoint: ${MINIO_PUBLIC_ENDPOINT:http://localhost:9000}
+    access-key: ${MINIO_ACCESS_KEY:}
+    secret-key: ${MINIO_SECRET_KEY:}
+    bucket: ${MINIO_BUCKET:sfa-videos}
+    max-video-bytes: ${MAX_VIDEO_BYTES:8589934592}
+  football:
+    api-key: ${FOOTBALL_API_KEY:}
+    daily-request-limit: ${FOOTBALL_DAILY_LIMIT:90}
+  medical:
+    encryption-key: ${MEDICAL_ENCRYPTION_KEY:}
+  identity:
+    admin-url: ${KEYCLOAK_ADMIN_URL:http://localhost:8081}
+    realm: smart-football-realm
+    client-id: ${KEYCLOAK_PROVISIONER_CLIENT_ID:sfa-provisioner}
+    client-secret: ${KEYCLOAK_PROVISIONER_SECRET:}
+  antivirus:
+    host: ${CLAMAV_HOST:localhost}
+    port: ${CLAMAV_PORT:3310}
+  notifications:
+    mail:
+      from: ${MAIL_FROM:no-reply@smartfootball.local}
+    providers:
+      push:
+        url: ${PUSH_PROVIDER_URL:}
+        token: ${PUSH_PROVIDER_TOKEN:}
+      sms:
+        url: ${SMS_PROVIDER_URL:}
+        token: ${SMS_PROVIDER_TOKEN:}
+      whatsapp:
+        url: ${WHATSAPP_PROVIDER_URL:}
+        token: ${WHATSAPP_PROVIDER_TOKEN:}

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE svg
+  PUBLIC '-//W3C//DTD SVG 1.0//EN'
+  'http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd'>
+<svg width="480" height="300" preserveAspectRatio="xMinYMin meet" viewBox="0 0 480 300" xmlns="http://www.w3.org/2000/svg" version="1.0" fill-rule="evenodd" xmlns:xlink="http://www.w3.org/1999/xlink">
+	<title>...</title>
+	<desc>...</desc>
+	<clipPath id="clip">
+		<rect x="0" y="0" width="480" height="300"/>
+	</clipPath>
+	<g id="group" transform="scale(1,-1) translate(0,-300)" style="clip-path: url(#clip)">
+		<g transform="">
+			<rect x="90" y="263" width="300" height="31" style="stroke: rgb(83%,87%,84%); stroke-linecap: butt; stroke-width: 0.8; fill: rgb(94%,96%,95%); fill-rule: evenodd;"/>
+			<text x="192.4176" y="281.5" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,563) scale(1,-1)">Clients Angular / Ionic</text>
+			<text x="179.4962" y="269.5" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,539) scale(1,-1)">Raccordement HTTP restant</text>
+			<path d="M 240,263 L 240,239 Z" style="stroke: rgb(37%,43%,40%); stroke-linecap: butt; stroke-width: 1; stroke-dasharray: 4, 3;"/>
+			<polygon points="237 244, 243 244, 240 239" style="stroke: rgb(37%,43%,40%); stroke-linecap: butt; stroke-width: 1; fill: rgb(37%,43%,40%); fill-rule: evenodd;"/>
+			<rect x="140" y="206" width="200" height="33" style="stroke: rgb(8%,24%,17%); stroke-linecap: butt; stroke-width: 0.8; fill: rgb(8%,24%,17%); fill-rule: evenodd;"/>
+			<text x="212.7956" y="225.5" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(100%,100%,100%); stroke:none;" transform="translate(0,451) scale(1,-1)">API Gateway</text>
+			<text x="180.6462" y="213.5" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(100%,100%,100%); stroke:none;" transform="translate(0,427) scale(1,-1)">JWT, routage, CORS, quotas</text>
+			<rect x="366" y="207" width="108" height="32" style="stroke: rgb(83%,87%,84%); stroke-linecap: butt; stroke-width: 0.8; fill: rgb(94%,96%,95%); fill-rule: evenodd;"/>
+			<text x="400.99739999999997" y="226.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,452) scale(1,-1)">Keycloak</text>
+			<text x="377.7904" y="214.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,428) scale(1,-1)">OIDC / PKCE / TOTP</text>
+			<path d="M 366,223 L 340,223 Z" style="stroke: rgb(37%,43%,40%); stroke-linecap: butt; stroke-width: 1;"/>
+			<polygon points="345 220, 345 226, 340 223" style="stroke: rgb(37%,43%,40%); stroke-linecap: butt; stroke-width: 1; fill: rgb(37%,43%,40%); fill-rule: evenodd;"/>
+			<path d="M 240,206 L 240,188 Z" style="stroke: rgb(37%,43%,40%); stroke-linecap: butt; stroke-width: 1;"/>
+			<polygon points="237 193, 243 193, 240 188" style="stroke: rgb(37%,43%,40%); stroke-linecap: butt; stroke-width: 1; fill: rgb(37%,43%,40%); fill-rule: evenodd;"/>
+			<rect x="0" y="72" width="480" height="116" style="stroke: rgb(83%,87%,84%); stroke-linecap: butt; stroke-width: 0.8; fill: none; fill-rule: evenodd;"/>
+			<text x="10" y="175" style="font-family: ReportNotoSans; font-size: 8px;fill: rgb(37%,43%,40%); stroke:none;" transform="translate(0,350) scale(1,-1)">SEPT SERVICES MÉTIER</text>
+			<rect x="7" y="122" width="106" height="36" style="stroke: rgb(83%,87%,84%); stroke-linecap: butt; stroke-width: 0.8; fill: rgb(94%,96%,95%); fill-rule: evenodd;"/>
+			<text x="40.2016" y="143.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,286) scale(1,-1)">Academy</text>
+			<text x="29.9804" y="131.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,262) scale(1,-1)">joueurs inclus</text>
+			<rect x="127" y="122" width="106" height="36" style="stroke: rgb(83%,87%,84%); stroke-linecap: butt; stroke-width: 0.8; fill: rgb(94%,96%,95%); fill-rule: evenodd;"/>
+			<text x="144.50639999999999" y="143.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,286) scale(1,-1)">Training / Match</text>
+			<text x="145.8956" y="131.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,262) scale(1,-1)">activité sportive</text>
+			<rect x="247" y="122" width="106" height="36" style="stroke: rgb(83%,87%,84%); stroke-linecap: butt; stroke-width: 0.8; fill: rgb(94%,96%,95%); fill-rule: evenodd;"/>
+			<text x="283.2422" y="143.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,286) scale(1,-1)">Medical</text>
+			<text x="260.4952" y="131.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,262) scale(1,-1)">dossiers et charge</text>
+			<rect x="367" y="122" width="106" height="36" style="stroke: rgb(83%,87%,84%); stroke-linecap: butt; stroke-width: 0.8; fill: rgb(94%,96%,95%); fill-rule: evenodd;"/>
+			<text x="400.8916" y="143.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,286) scale(1,-1)">Payment</text>
+			<text x="378.3056" y="131.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,262) scale(1,-1)">cotisations et reçus</text>
+			<rect x="67" y="79" width="106" height="36" style="stroke: rgb(83%,87%,84%); stroke-linecap: butt; stroke-width: 0.8; fill: rgb(94%,96%,95%); fill-rule: evenodd;"/>
+			<text x="94.8426" y="100.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,200) scale(1,-1)">Notification</text>
+			<text x="76.3552" y="88.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,176) scale(1,-1)">messages et canaux</text>
+			<rect x="187" y="79" width="106" height="36" style="stroke: rgb(83%,87%,84%); stroke-linecap: butt; stroke-width: 0.8; fill: rgb(94%,96%,95%); fill-rule: evenodd;"/>
+			<text x="227.8468" y="100.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,200) scale(1,-1)">Video</text>
+			<text x="204.2212" y="88.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,176) scale(1,-1)">ingestion et jobs</text>
+			<rect x="307" y="79" width="106" height="36" style="stroke: rgb(83%,87%,84%); stroke-linecap: butt; stroke-width: 0.8; fill: rgb(94%,96%,95%); fill-rule: evenodd;"/>
+			<text x="340.8456" y="100.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,200) scale(1,-1)">Analytics</text>
+			<text x="310.6328" y="88.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,176) scale(1,-1)">indicateurs et rapports</text>
+			<path d="M 240,72 L 240,54 Z" style="stroke: rgb(37%,43%,40%); stroke-linecap: butt; stroke-width: 1;"/>
+			<polygon points="237 59, 243 59, 240 54" style="stroke: rgb(37%,43%,40%); stroke-linecap: butt; stroke-width: 1; fill: rgb(37%,43%,40%); fill-rule: evenodd;"/>
+			<rect x="7" y="8" width="147" height="46" style="stroke: rgb(83%,87%,84%); stroke-linecap: butt; stroke-width: 0.8; fill: rgb(94%,96%,95%); fill-rule: evenodd;"/>
+			<text x="55.2184" y="34.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,68) scale(1,-1)">PostgreSQL</text>
+			<text x="36.0916" y="22.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,44) scale(1,-1)">une base par service</text>
+			<rect x="167" y="8" width="147" height="46" style="stroke: rgb(83%,87%,84%); stroke-linecap: butt; stroke-width: 0.8; fill: rgb(94%,96%,95%); fill-rule: evenodd;"/>
+			<text x="203.01" y="34.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,68) scale(1,-1)">RabbitMQ / Redis</text>
+			<text x="194.9048" y="22.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,44) scale(1,-1)">outbox, files et cache</text>
+			<rect x="327" y="8" width="147" height="46" style="stroke: rgb(83%,87%,84%); stroke-linecap: butt; stroke-width: 0.8; fill: rgb(94%,96%,95%); fill-rule: evenodd;"/>
+			<text x="366.368" y="34.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,68) scale(1,-1)">MinIO / ClamAV</text>
+			<text x="344.5364" y="22.0" style="font-family: ReportNotoSans; font-size: 9.2px;fill: rgb(14%,20%,16%); stroke:none;" transform="translate(0,44) scale(1,-1)">stockage privé et contrôle</text>
+		</g>
+	</g>
+</svg>

@@ -1,0 +1,4 @@
+# Local extracts of user-provided specifications are not publication artifacts.
+/docs/requirements-source.txt
+/docs/requirements-provided.txt
+/docs/rapport/.preview/
