@@ -5,8 +5,8 @@ import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { NavController } from '@ionic/angular/standalone';
-import { sha256 } from '@noble/hashes/sha256';
-import { firstValueFrom } from 'rxjs';
+import { sha256 } from '@noble/hashes/sha2';
+import { firstValueFrom, timeout } from 'rxjs';
 import { API_BASE, apiError, apiUrl } from '../api/api';
 import { AuthenticatedUser, UserRole } from '../models/user.model';
 
@@ -58,7 +58,7 @@ const NATIVE_CALLBACK = 'com.smartfootball.academy://oidc/retour';
 const DEFAULT_ROUTE = '/tabs/accueil';
 
 function base64Url(input: Uint8Array): string {
-  return btoa(String.fromCharCode(...input)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return btoa(String.fromCharCode(...input)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 }
 
 function randomKey(): string {
@@ -67,6 +67,34 @@ function randomKey(): string {
 
 function localRoute(route: string | null | undefined): string {
   return route && /^\/(?![\\/])/.test(route) ? route : DEFAULT_ROUTE;
+}
+
+function openIdIssuer(value: string): URL {
+  const issuer = new URL(value);
+  const loopback = ['localhost', '127.0.0.1', '[::1]'];
+  const isLocalDevelopment = !Capacitor.isNativePlatform() && issuer.protocol === 'http:' &&
+    loopback.includes(issuer.hostname) && loopback.includes(location.hostname);
+  if ((!isLocalDevelopment && issuer.protocol !== 'https:') || issuer.username || issuer.password ||
+      issuer.search || issuer.hash) {
+    throw new Error('Le fournisseur de connexion est mal configuré.');
+  }
+  return issuer;
+}
+
+function checkDiscovery(issuer: URL, metadata: Discovery): void {
+  const basePath = `${issuer.pathname.replace(/\/$/, '')}/protocol/openid-connect/`;
+  const endpoints = [
+    [metadata.authorization_endpoint, 'auth'],
+    [metadata.token_endpoint, 'token'],
+    [metadata.end_session_endpoint, 'logout'],
+  ];
+  for (const [value, path] of endpoints) {
+    const url = new URL(value);
+    if (url.origin !== issuer.origin || url.pathname !== basePath + path ||
+        url.username || url.password || url.search || url.hash) {
+      throw new Error('Le fournisseur de connexion est mal configuré.');
+    }
+  }
 }
 
 @Injectable({ providedIn: 'root' })
@@ -78,22 +106,30 @@ export class AuthService {
   private readonly pendingUser = signal<AuthenticatedUser | null>(null);
   private readonly current = signal<AuthenticatedUser | null>(null);
   private readonly errorState = signal<string | null>(null);
-  private readonly pendingStorage = Capacitor.isNativePlatform() ? localStorage : sessionStorage;
   private session = this.read<Session>(SESSION_KEY);
   private providerRequest?: Promise<Provider>;
   private refreshRequest?: Promise<string | null>;
   private restoreRequest?: Promise<boolean>;
   private generation = 0;
+  private logoutState?: string;
 
   readonly currentUser = this.current.asReadonly();
   readonly pending = this.pendingUser.asReadonly();
   readonly error = this.errorState.asReadonly();
   readonly isAuthenticated = computed(() => this.current()?.accessReady === true);
 
+  private get pendingStorage(): Storage {
+    return Capacitor.isNativePlatform() ? localStorage : sessionStorage;
+  }
+
   constructor() {
-    localStorage.removeItem('sfa.auth.accounts');
-    localStorage.removeItem('sfa.auth.session');
-    sessionStorage.removeItem('sfa.auth.session');
+    try {
+      localStorage.removeItem('sfa.auth.accounts');
+      localStorage.removeItem('sfa.auth.session');
+      sessionStorage.removeItem('sfa.auth.session');
+    } catch {
+      // Restricted storage should not block app startup.
+    }
     if (Capacitor.isNativePlatform()) {
       void App.addListener('appUrlOpen', ({ url }) => this.handleNativeCallback(url));
       void App.getLaunchUrl().then((event) => {
@@ -117,6 +153,7 @@ export class AuthService {
 
   async start(mode: LoginMode = 'login', returnUrl?: string | null): Promise<void> {
     this.errorState.set(null);
+    this.logoutState = undefined;
     const { config, metadata } = await this.provider();
     const state = randomKey();
     const verifier = randomKey();
@@ -147,7 +184,7 @@ export class AuthService {
   }
 
   async finish(params: URLSearchParams): Promise<string> {
-    const pending = this.read<PendingLogin>(PENDING_KEY, this.pendingStorage);
+    const pending = this.read<PendingLogin>(PENDING_KEY, true);
     if (!pending || params.get('state') !== pending.state || Date.now() - pending.createdAt > 30 * 60 * 1000) {
       throw new Error('La connexion a expiré. Veuillez réessayer.');
     }
@@ -208,9 +245,15 @@ export class AuthService {
       endpoint.searchParams.set('client_id', config.mobileClientId);
       endpoint.searchParams.set('id_token_hint', idToken);
       endpoint.searchParams.set('post_logout_redirect_uri', Capacitor.isNativePlatform() ? NATIVE_CALLBACK : new URL('/connexion', location.origin).href);
-      if (Capacitor.isNativePlatform()) await Browser.open({ url: endpoint.href });
-      else location.assign(endpoint.href);
+      if (Capacitor.isNativePlatform()) {
+        this.logoutState = randomKey();
+        endpoint.searchParams.set('state', this.logoutState);
+        await Browser.open({ url: endpoint.href });
+      } else {
+        location.assign(endpoint.href);
+      }
     } catch (error) {
+      this.logoutState = undefined;
       this.errorState.set(apiError(error));
     }
   }
@@ -220,8 +263,12 @@ export class AuthService {
     this.session = null;
     this.current.set(null);
     this.pendingUser.set(null);
-    sessionStorage.removeItem(SESSION_KEY);
-    this.pendingStorage.removeItem(PENDING_KEY);
+    try {
+      sessionStorage.removeItem(SESSION_KEY);
+      this.pendingStorage.removeItem(PENDING_KEY);
+    } catch {
+      // The in-memory session is already cleared.
+    }
     await this.nav.navigateRoot('/connexion', { replaceUrl: true });
   }
 
@@ -233,9 +280,17 @@ export class AuthService {
       return;
     }
     if (`${received.protocol}//${received.host}${received.pathname}` !== NATIVE_CALLBACK) return;
+    if (received.username || received.password || received.hash) return;
+    const state = received.searchParams.get('state');
+    if (!state) return;
+    const isLogout = state === this.logoutState;
+    if (!isLogout && this.read<PendingLogin>(PENDING_KEY, true)?.state !== state) return;
     this.zone.run(() => {
       void Browser.close().catch(() => undefined);
-      if (!received.searchParams.has('state') || !this.pendingStorage.getItem(PENDING_KEY)) return;
+      if (isLogout) {
+        this.logoutState = undefined;
+        return;
+      }
       void this.finish(received.searchParams)
         .then((route) => this.router.navigateByUrl(route, { replaceUrl: true }))
         .catch((error) => {
@@ -267,9 +322,12 @@ export class AuthService {
     if (Capacitor.isNativePlatform() && !API_BASE.startsWith('https://')) {
       return Promise.reject(new Error('L’adresse HTTPS du serveur doit être configurée pour cette application.'));
     }
-    return this.providerRequest ??= firstValueFrom(this.http.get<Config>(apiUrl('/auth/config'))).then(async (config) => {
-      const metadata = await firstValueFrom(this.http.get<Discovery>(`${config.issuer}/.well-known/openid-configuration`));
+    return this.providerRequest ??= firstValueFrom(this.http.get<Config>(apiUrl('/auth/config')).pipe(timeout(10000))).then(async (config) => {
+      const issuer = openIdIssuer(config.issuer);
+      const discoveryUrl = `${issuer.origin}${issuer.pathname.replace(/\/$/, '')}/.well-known/openid-configuration`;
+      const metadata = await firstValueFrom(this.http.get<Discovery>(discoveryUrl).pipe(timeout(10000)));
       if (metadata.issuer !== config.issuer) throw new Error('Le fournisseur de connexion est mal configuré.');
+      checkDiscovery(issuer, metadata);
       return { config, metadata };
     }).catch((error) => {
       this.providerRequest = undefined;
@@ -292,8 +350,9 @@ export class AuthService {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(this.session));
   }
 
-  private read<T>(key: string, storage: Storage = sessionStorage): T | null {
+  private read<T>(key: string, pending = false): T | null {
     try {
+      const storage = pending ? this.pendingStorage : sessionStorage;
       return JSON.parse(storage.getItem(key) ?? 'null') as T | null;
     } catch {
       return null;

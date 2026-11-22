@@ -50,8 +50,15 @@ export class AuthService {
     const config = await firstValueFrom(this.http.get<AuthConfig>('/api/v1/auth/config').pipe(timeout(10000)));
     const issuer = new URL(config.issuer);
     const marker = issuer.pathname.lastIndexOf('/realms/');
-    if (marker < 0) throw new Error('Émetteur OpenID Connect invalide.');
+    const loopback = ['localhost', '127.0.0.1', '[::1]'];
+    const isLocalDevelopment = issuer.protocol === 'http:' && loopback.includes(issuer.hostname) &&
+      loopback.includes(window.location.hostname);
+    if ((!isLocalDevelopment && issuer.protocol !== 'https:') || issuer.username || issuer.password ||
+        issuer.search || issuer.hash || marker < 0) {
+      throw new Error('Émetteur OpenID Connect invalide.');
+    }
     const realm = decodeURIComponent(issuer.pathname.slice(marker + '/realms/'.length).replace(/\/$/, ''));
+    if (!realm || /[/\\?#]/.test(realm)) throw new Error('Émetteur OpenID Connect invalide.');
     const url = issuer.origin + issuer.pathname.slice(0, marker);
     this.staffAcr = config.staffAcr;
     const client = new Keycloak({ url, realm, clientId: config.webClientId });

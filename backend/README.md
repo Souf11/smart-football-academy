@@ -24,6 +24,8 @@ Object storage is built from the pinned [MinIO source release](https://github.co
 
 `configure_local.py` generates independent database passwords, storage/broker credentials, the Keycloak service-account secret and a 32-byte medical encryption key. It preserves an existing `.env`. The committed `.env.example` contains placeholders, not deployment credentials. Back up the medical key with the encrypted database: changing it without a migration prevents old clinical records from being decrypted.
 
+The older infrastructure stack under `devops/docker/` also reads credentials from the environment. From the repository root, pass `--env-file backend/.env` when running it. For existing volumes, use the credentials already provisioned in those volumes.
+
 Default development addresses:
 
 | Component | Address |
