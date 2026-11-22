@@ -1,20 +1,34 @@
-export type PaymentStatus = 'payee' | 'en_attente' | 'en_retard';
-export type PaymentMode = 'CMI' | 'Espèces' | null;
+export type PaymentStatus = 'PAID' | 'PENDING' | 'OVERDUE' | 'CANCELLED';
+export type PaymentMode = 'CASH' | 'BANK_TRANSFER' | 'YOUCANPAY';
+export type ManualPaymentMode = Exclude<PaymentMode, 'YOUCANPAY'>;
 
-export interface PaymentEntry {
-  id: string;
+export interface InvoiceInput {
   playerId: string;
-  playerName: string;
-  category: string;
+  clientReference: string;
   planLabel: string;
-  dueDateLabel: string;
+  dueDate: string;
   amount: number;
-  mode: PaymentMode;
+  recipientEmail: string | null;
+}
+
+export interface PaymentEntry extends Omit<InvoiceInput, 'recipientEmail'> {
+  id: string;
+  currency: string;
+  mode: PaymentMode | null;
   status: PaymentStatus;
+  version: number;
 }
 
 export interface PaymentSummary {
+  currency: string;
   collected: number;
   pending: number;
   overdue: number;
+}
+
+export interface CardCheckout {
+  paymentId: string;
+  token: string;
+  publicKey: string;
+  sandbox: boolean;
 }

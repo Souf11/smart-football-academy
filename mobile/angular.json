@@ -35,6 +35,7 @@
           },
           "configurations": {
             "production": {
+              "optimization": { "scripts": true, "styles": true, "fonts": false },
               "budgets": [
                 { "type": "initial", "maximumWarning": "1MB", "maximumError": "2MB" },
                 { "type": "anyComponentStyle", "maximumWarning": "8kB", "maximumError": "16kB" }
@@ -52,6 +53,10 @@
         },
         "serve": {
           "builder": "@angular-devkit/build-angular:dev-server",
+          "options": {
+            "port": 8100,
+            "proxyConfig": "proxy.conf.cjs"
+          },
           "configurations": {
             "production": { "buildTarget": "smart-football-mobile:build:production" },
             "development": { "buildTarget": "smart-football-mobile:build:development" }

@@ -1,34 +1,48 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, of } from 'rxjs';
-import { delay } from 'rxjs/operators';
-import { Team } from '../models/team.model';
-import { PlayerService } from './player.service';
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject, signal } from '@angular/core';
+import { Observable, map, tap } from 'rxjs';
+import { getAllPages } from '../api/api-page';
+import { Branch, Coach, Team, TeamInput } from '../models/team.model';
+import { AuthService } from './auth.service';
 
-interface TeamSeed extends Omit<Team, 'playerCount'> {}
-
-const TEAM_SEEDS: TeamSeed[] = [
-  { id: 'u9', category: 'U9', name: 'Poussins', coachName: 'Nadia L.', isOwn: false, nextSessionLabel: 'Sam. 10:00', nextSessionIsMatch: false },
-  { id: 'u11', category: 'U11', name: 'Benjamins', coachName: 'Samir H.', isOwn: false, nextSessionLabel: 'Lun. 17:00', nextSessionIsMatch: false },
-  { id: 'u13', category: 'U13', name: 'Minimes', coachName: 'Hicham R.', isOwn: false, nextSessionLabel: 'Lun. 17:30', nextSessionIsMatch: false },
-  { id: 'u15', category: 'U15', name: 'Cadets', coachName: 'Karim B.', isOwn: true, nextSessionLabel: 'Sam. 14:30', nextSessionIsMatch: true },
-  { id: 'u17', category: 'U17', name: 'Juniors', coachName: 'Rachid M.', isOwn: false, nextSessionLabel: 'Mer. 18:30', nextSessionIsMatch: false },
-  { id: 'u19', category: 'U19', name: 'Seniors espoirs', coachName: 'Salma Z.', isOwn: false, nextSessionLabel: 'Mer. 20:00', nextSessionIsMatch: false },
-];
+const TEAMS_URL = '/api/v1/teams';
 
 @Injectable({ providedIn: 'root' })
 export class TeamService {
-  private readonly playerService = inject(PlayerService);
-  private readonly _seeds = signal<TeamSeed[]>(TEAM_SEEDS);
-
-  readonly teams = computed<Team[]>(() =>
-    this._seeds().map((seed) => ({ ...seed, playerCount: this.playerService.countByCategory(seed.category) }))
-  );
+  private readonly http = inject(HttpClient);
+  private readonly auth = inject(AuthService);
+  private readonly teamsStore = signal<Team[]>([]);
+  readonly teams = this.teamsStore.asReadonly();
 
   list(): Observable<Team[]> {
-    return of(this.teams()).pipe(delay(250));
+    return getAllPages<Omit<Team, 'isOwn'>>(this.http, TEAMS_URL).pipe(
+      map((teams) => {
+        const assigned = this.auth.currentUser()?.teamIds ?? [];
+        const canAccessAll = this.auth.hasAnyRole('admin', 'technical_director');
+        return teams.filter((team) => canAccessAll || assigned.includes(team.id))
+          .map((team) => ({ ...team, isOwn: assigned.includes(team.id) }));
+      }),
+      tap((teams) => this.teamsStore.set(teams)),
+    );
   }
 
   get(id: string): Team | undefined {
-    return this.teams().find((t) => t.id === id);
+    return this.teamsStore().find((team) => team.id === id);
+  }
+
+  save(input: TeamInput, id?: string): Observable<Team> {
+    return id ? this.http.put<Team>(`${TEAMS_URL}/${id}`, input) : this.http.post<Team>(TEAMS_URL, input);
+  }
+
+  branches(): Observable<Branch[]> {
+    return getAllPages<Branch>(this.http, '/api/v1/branches');
+  }
+
+  addBranch(input: Omit<Branch, 'id'>): Observable<Branch> {
+    return this.http.post<Branch>('/api/v1/branches', input);
+  }
+
+  coaches(): Observable<Coach[]> {
+    return getAllPages<Coach>(this.http, '/api/v1/coaches');
   }
 }

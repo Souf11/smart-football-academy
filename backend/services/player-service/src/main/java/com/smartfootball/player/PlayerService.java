@@ -54,7 +54,43 @@ class PlayerService {
             spec = spec.and((root, q, cb) -> cb.or(cb.like(cb.lower(root.get("firstName")), "%" + escaped + "%", '\\'),
                     cb.like(cb.lower(root.get("lastName")), "%" + escaped + "%", '\\')));
         }
-        Page<PlayerEntity> result = players.findAll(spec, page);
+        return playerViews(players.findAll(spec, page));
+    }
+    Page<PlayerView> familyPlayers(org.springframework.security.oauth2.jwt.Jwt jwt, Pageable page) {
+        Set<UUID> claimedIds = new HashSet<>();
+        addPlayerIds(claimedIds, jwt.getClaims().get("player_id"));
+        addPlayerIds(claimedIds, jwt.getClaims().get("player_ids"));
+        boolean parent = permissions.role("PARENT");
+        boolean player = permissions.role("PLAYER");
+        String subject = access.subject();
+        Specification<PlayerEntity> family = (root, query, cb) -> {
+            var predicates = new ArrayList<jakarta.persistence.criteria.Predicate>();
+            if (!claimedIds.isEmpty()) predicates.add(root.get("id").in(claimedIds));
+            if (player) predicates.add(cb.equal(root.get("subject"), subject));
+            if (parent) {
+                var linked = query.subquery(UUID.class);
+                var guardian = linked.from(Guardian.class);
+                linked.select(guardian.get("playerId")).where(cb.equal(guardian.get("subject"), subject),
+                        cb.equal(guardian.get("academyId"), root.get("academyId")));
+                predicates.add(root.get("id").in(linked));
+            }
+            return cb.or(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
+        };
+        return playerViews(players.findAll(family, page));
+    }
+    private static void addPlayerIds(Set<UUID> ids, Object claim) {
+        Collection<?> values = claim instanceof Collection<?> collection ? collection : claim == null ? List.of() : List.of(claim);
+        for (Object value : values) {
+            String text = String.valueOf(value);
+            try {
+                UUID id = UUID.fromString(text);
+                if (id.toString().equals(text)) ids.add(id);
+            } catch (IllegalArgumentException ignored) {
+                // JWT claims can contain IDs from older account data.
+            }
+        }
+    }
+    private Page<PlayerView> playerViews(Page<PlayerEntity> result) {
         Map<UUID, List<PlayerTeamMembership>> byPlayer = result.isEmpty() ? Map.of()
                 : memberships.findByPlayerIdIn(result.getContent().stream().map(PlayerEntity::getId).toList()).stream()
                     .collect(java.util.stream.Collectors.groupingBy(PlayerTeamMembership::getPlayerId));

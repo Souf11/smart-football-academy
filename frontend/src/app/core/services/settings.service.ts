@@ -1,59 +1,57 @@
-import { Injectable, computed, signal } from '@angular/core';
-import { Observable, of } from 'rxjs';
-import { delay } from 'rxjs/operators';
-import { ConnectedDevice, NotificationSettings, ProfileSettings, SecuritySettings, StaffMember } from '../models/settings.model';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { catchError, map, of, throwError } from 'rxjs';
+import { getAllPages } from '../api/api-page';
+import { AcademySettings, NotificationSettings, ProfileSettings, Season, SecuritySettings } from '../models/settings.model';
 
-const PROFILE: ProfileSettings = {
-  firstName: 'Karim',
-  lastName: 'B.',
-  email: 'karim@exemple.ma',
-  phone: '+212 6 12 34 56 78',
-  language: 'Français',
-};
+const SETTINGS = '/api/v1/settings';
+const PREFERENCES = '/api/v1/notifications/preferences';
+const SEASONS = '/api/v1/seasons';
 
-const DEVICES: ConnectedDevice[] = [{ id: 'd1', label: 'Ordinateur', location: 'Casablanca', current: true }];
+type PreferencesResponse = Omit<NotificationSettings, 'email'> & { emailEnabled: boolean };
 
-const STAFF: StaffMember[] = [
-  { id: 's1', name: 'Karim B.', role: 'Coach', teams: 'U15', twoFactorEnabled: true },
-  { id: 's2', name: 'Nadia L.', role: 'Coach', teams: 'U9', twoFactorEnabled: true },
-  { id: 's3', name: 'Samir H.', role: 'Coach', teams: 'U11', twoFactorEnabled: true },
-  { id: 's4', name: 'Direction', role: 'Administrateur', teams: "Toute l'académie", twoFactorEnabled: true },
-];
+function fromContact(contact: PreferencesResponse): NotificationSettings {
+  return { inApp: contact.inApp, email: contact.emailEnabled, push: contact.push, sms: contact.sms, whatsapp: contact.whatsapp };
+}
+
+function ifMissing(error: unknown) {
+  return error instanceof HttpErrorResponse && error.status === 404 ? of(null) : throwError(() => error);
+}
 
 @Injectable({ providedIn: 'root' })
 export class SettingsService {
-  private readonly _profile = signal<ProfileSettings>(PROFILE);
-  private readonly _security = signal<SecuritySettings>({
-    twoFactorEnabled: true,
-    passwordUpdatedLabel: 'il y a 3 mois',
-    devices: DEVICES,
-  });
-  private readonly _notifications = signal<NotificationSettings>({ push: true, email: true, sms: false, whatsapp: false });
-  private readonly _staff = signal<StaffMember[]>(STAFF);
-  private readonly _activeSeason = signal('2026/27');
+  private readonly http = inject(HttpClient);
 
-  readonly profile = this._profile.asReadonly();
-  readonly security = this._security.asReadonly();
-  readonly notifications = this._notifications.asReadonly();
-  readonly staff = this._staff.asReadonly();
-  readonly activeSeason = this._activeSeason.asReadonly();
+  profile() { return this.http.get<ProfileSettings>(`${SETTINGS}/profile`); }
 
-  readonly fullName = computed(() => `${this._profile().firstName} ${this._profile().lastName}`);
-
-  saveProfile(patch: Partial<ProfileSettings>): Observable<ProfileSettings> {
-    this._profile.update((p) => ({ ...p, ...patch }));
-    return of(this._profile()).pipe(delay(400));
+  saveProfile({ firstName, lastName, language, version }: ProfileSettings) {
+    return this.http.put<ProfileSettings>(`${SETTINGS}/profile`, {
+      firstName: firstName.trim(), lastName: lastName.trim(), language, version,
+    });
   }
 
-  toggleTwoFactor(): void {
-    this._security.update((s) => ({ ...s, twoFactorEnabled: !s.twoFactorEnabled }));
+  security() { return this.http.get<SecuritySettings>(`${SETTINGS}/security`); }
+
+  preferences() {
+    return this.http.get<PreferencesResponse>(PREFERENCES).pipe(map(fromContact), catchError(ifMissing));
   }
 
-  toggleNotification(channel: keyof NotificationSettings): void {
-    this._notifications.update((n) => ({ ...n, [channel]: !n[channel] }));
+  savePreferences(settings: NotificationSettings) {
+    return this.http.put<PreferencesResponse>(PREFERENCES, settings).pipe(map(fromContact));
   }
 
-  disconnectOtherDevices(): void {
-    this._security.update((s) => ({ ...s, devices: s.devices.filter((d) => d.current) }));
+  academy() {
+    return this.http.get<AcademySettings>(`${SETTINGS}/academy`).pipe(catchError(ifMissing));
+  }
+
+  saveAcademy(settings: AcademySettings) {
+    return this.http.put<AcademySettings>(`${SETTINGS}/academy`, { ...settings, name: settings.name.trim() });
+  }
+
+  seasons() { return getAllPages<Season>(this.http, SEASONS); }
+
+  saveSeason(season: Omit<Season, 'id' | 'version'> & { version: number | null }, id?: string) {
+    const input = { ...season, name: season.name.trim() };
+    return id ? this.http.put<Season>(`${SEASONS}/${id}`, input) : this.http.post<Season>(SEASONS, input);
   }
 }

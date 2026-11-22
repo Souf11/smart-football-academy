@@ -1,5 +1,5 @@
 export type PlayerPosition = 'Gardien' | 'Défenseur' | 'Milieu' | 'Attaquant';
-export type PreferredFoot = 'Droitier' | 'Gaucher';
+export type PreferredFoot = 'Droitier' | 'Gaucher' | 'Ambidextre';
 export type DossierStatus = 'complet' | 'documents_manquants' | 'consentement_attente';
 
 export interface Player {
@@ -7,12 +7,12 @@ export interface Player {
   firstName: string;
   lastName: string;
   initials: string;
-  teamId: string;
+  teamId: string | null;
+  teamIds: string[];
   category: string;
   jerseyNumber: number;
   position: PlayerPosition;
   foot: PreferredFoot;
-  attendanceRate: number;
   dossierStatus: DossierStatus;
 }
 

@@ -1,0 +1,326 @@
+@font-face {
+    font-family: 'DM Sans';
+    src: url('../fonts/dm-sans.woff2') format('woff2');
+    font-style: normal;
+    font-weight: 400 700;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Barlow Condensed';
+    src: url('../fonts/barlow-condensed-bold.woff2') format('woff2');
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+}
+
+.sfa-login {
+    --sfa-night: #0f2a1a;
+    --sfa-pitch: #0b7a3b;
+    --sfa-link: #086132;
+    --sfa-text-muted: #4d6254;
+    --sfa-border: #819387;
+    --sfa-rule: #d9e2db;
+    --sfa-mist: #f2f7f3;
+    --sfa-error: #a12029;
+    --sfa-body-font: 'DM Sans', system-ui, sans-serif;
+    --sfa-display-font: 'Barlow Condensed', var(--sfa-body-font);
+    --pf-global--primary-color--100: var(--sfa-pitch);
+    --pf-global--primary-color--200: var(--sfa-link);
+    --pf-global--link--Color: var(--sfa-link);
+    --pf-global--FontFamily--sans-serif: var(--sfa-body-font);
+    background: var(--sfa-night);
+    font-size: 100%;
+}
+
+.sfa-login:lang(ar) {
+    direction: rtl;
+}
+
+.sfa-login body {
+    margin: 0;
+    height: auto;
+    background: var(--sfa-night);
+    color: var(--sfa-night);
+    font: 400 1rem/1.5 var(--sfa-body-font);
+    -webkit-font-smoothing: antialiased;
+}
+
+.sfa-login ::selection {
+    background: #f59e0b;
+    color: var(--sfa-night);
+}
+
+.sfa-login .login-pf-page {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 24px;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: clamp(28px, 6vh, 64px) 16px;
+}
+
+.sfa-login #kc-header {
+    color: #fff;
+    margin: 0;
+    padding: 0;
+    max-width: 100%;
+}
+
+.sfa-login #kc-header-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    color: #fff;
+    text-align: start;
+    letter-spacing: 0.025em;
+    font: 700 1.375rem/1.12 var(--sfa-display-font);
+}
+
+.sfa-login #kc-header-wrapper::before {
+    content: '';
+    flex: 0 0 40px;
+    height: 40px;
+    background: url('../img/academy.svg') center / contain no-repeat;
+}
+
+.sfa-login .login-pf-page .card-pf {
+    box-sizing: border-box;
+    width: min(100%, 28rem);
+    min-width: 0;
+    margin: 0;
+    padding: clamp(20px, 5vw, 32px);
+    border: 1px solid var(--sfa-rule);
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 16%);
+    color: var(--sfa-night);
+    overflow-wrap: anywhere;
+}
+
+.sfa-login .login-pf-page .login-pf-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 12px;
+    margin: 0 0 22px;
+}
+
+.sfa-login .login-pf-header > :not(#kc-locale, h1) {
+    grid-column: 1 / -1;
+}
+
+.sfa-login #kc-locale {
+    grid-area: 1 / 2;
+    justify-self: end;
+    position: relative;
+    inset: auto;
+    width: auto;
+    text-align: end;
+}
+
+.sfa-login #kc-current-locale-link {
+    min-height: 36px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    color: var(--sfa-link);
+    font: 600 0.875rem/1.3 var(--sfa-body-font);
+}
+
+.sfa-login #kc-current-locale-link:hover {
+    background: var(--sfa-mist);
+}
+
+.sfa-login #kc-locale ul {
+    top: 100%;
+    inset-inline: auto 0;
+    border: 1px solid var(--sfa-rule);
+    border-radius: 6px;
+}
+
+.sfa-login #kc-locale ul a {
+    padding: 8px 12px;
+    text-align: start;
+    white-space: nowrap;
+}
+
+.sfa-login #kc-locale-dropdown [aria-expanded='true'] + ul {
+    display: block;
+}
+
+.sfa-login h1#kc-page-title {
+    grid-column: 1;
+    margin: 0;
+    color: var(--sfa-night);
+    text-align: start;
+    font: 700 clamp(1.75rem, 5vw, 2rem)/1.08 var(--sfa-display-font);
+}
+
+.sfa-login .login-pf-header .subtitle,
+.sfa-login #kc-username {
+    margin: 0 0 8px;
+    color: var(--sfa-text-muted);
+    text-align: start;
+}
+
+.sfa-login #kc-content-wrapper,
+.sfa-login #kc-form-wrapper {
+    margin-top: 0;
+}
+
+.sfa-login form .form-group {
+    margin-inline: 0;
+    margin-bottom: 16px;
+}
+
+.sfa-login .pf-c-form__label {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--sfa-night);
+    font: 600 0.875rem/1.35 var(--sfa-body-font);
+}
+
+.sfa-login .pf-c-form-control {
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 46px;
+    padding: 10px 12px;
+    border: 1px solid var(--sfa-border);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--sfa-night);
+    font: inherit;
+    caret-color: var(--sfa-link);
+}
+
+.sfa-login .pf-c-input-group .pf-c-form-control {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+}
+
+.sfa-login .pf-c-input-group [data-password-toggle] {
+    flex: 0 0 48px;
+    border: 1px solid var(--sfa-border);
+    border-inline-start: 0;
+    border-start-end-radius: 8px;
+    border-end-end-radius: 8px;
+    background: var(--sfa-mist);
+    color: var(--sfa-link);
+}
+
+.sfa-login .pf-c-input-group [data-password-toggle]::after,
+.sfa-login .pf-c-button.pf-m-primary::after {
+    border: 0;
+}
+
+.sfa-login .pf-c-input-group [data-password-toggle]:hover {
+    background: #e4eee6;
+}
+
+.sfa-login input[type='checkbox'],
+.sfa-login input[type='radio'] {
+    accent-color: var(--sfa-pitch);
+}
+
+.sfa-login .login-pf-page .login-pf-settings {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-bottom: 20px;
+    font-size: 0.875rem;
+}
+
+.sfa-login #kc-form-options .checkbox,
+.sfa-login #kc-form-options .checkbox label {
+    margin: 0;
+    color: var(--sfa-text-muted);
+    font-size: inherit;
+}
+
+.sfa-login .pf-c-button.pf-m-primary {
+    min-height: 44px;
+    padding: 10px 16px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--sfa-pitch);
+    color: #fff;
+    font: 700 0.9375rem/1.4 var(--sfa-body-font);
+    white-space: normal;
+}
+
+.sfa-login .pf-c-button.pf-m-primary:hover {
+    background: var(--sfa-link);
+}
+
+.sfa-login .pf-c-button.pf-m-primary:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+
+.sfa-login a {
+    color: var(--sfa-link);
+    font-weight: 600;
+    text-underline-offset: 0.15em;
+}
+
+.sfa-login a:hover {
+    color: var(--sfa-night);
+    text-decoration: underline;
+}
+
+.sfa-login :is(a, button, input, select, textarea):focus-visible {
+    position: relative;
+    z-index: 1;
+    outline: 2px solid var(--sfa-pitch);
+    outline-offset: 2px;
+}
+
+.sfa-login .pf-c-form-control[aria-invalid='true'] {
+    border-color: var(--sfa-error);
+}
+
+.sfa-login .pf-c-form__helper-text.pf-m-error {
+    display: block;
+    margin-top: 6px;
+    color: var(--sfa-error);
+    font-size: 0.875rem;
+}
+
+.sfa-login #kc-info {
+    margin: 20px 0 0;
+    border-top: 1px solid var(--sfa-rule);
+}
+
+.sfa-login #kc-info-wrapper {
+    padding: 14px 0 0;
+    background: transparent;
+    color: var(--sfa-text-muted);
+    font-size: 0.875rem;
+}
+
+.sfa-login #kc-registration a {
+    margin-inline-start: 4px;
+}
+
+.sfa-login #kc-totp-settings {
+    padding-block: 0;
+    padding-inline: 20px 0;
+}
+
+.sfa-login #kc-totp-settings > li {
+    margin-bottom: 12px;
+}
+
+.sfa-login #kc-totp-settings p {
+    color: var(--sfa-text-muted);
+}
+
+.sfa-login #kc-totp-secret-key {
+    direction: ltr;
+    overflow-wrap: anywhere;
+}

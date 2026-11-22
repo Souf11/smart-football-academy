@@ -1,20 +1,16 @@
-export type PaymentStatus = 'payee' | 'en_attente' | 'en_retard';
-export type PaymentMode = 'CMI' | 'Espèces' | null;
-
 export interface PaymentEntry {
   id: string;
   playerId: string;
-  playerName: string;
-  category: string;
   planLabel: string;
-  dueDateLabel: string;
+  dueDate: string;
   amount: number;
-  mode: PaymentMode;
-  status: PaymentStatus;
+  currency: string;
+  status: 'PAID' | 'PENDING' | 'CANCELLED';
 }
 
 export interface PaymentSummary {
   collected: number;
   pending: number;
   overdue: number;
+  currency: string;
 }

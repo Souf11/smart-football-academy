@@ -1,35 +1,22 @@
 export interface ProfileSettings {
   firstName: string;
   lastName: string;
-  email: string;
-  phone: string;
-  language: string;
-}
-
-export interface SecuritySettings {
-  twoFactorEnabled: boolean;
-  passwordUpdatedLabel: string;
-  devices: ConnectedDevice[];
-}
-
-export interface ConnectedDevice {
-  id: string;
-  label: string;
-  location: string;
-  current: boolean;
+  email: string | null;
+  phone: string | null;
+  language: 'fr' | 'ar' | 'en';
+  version: number | null;
 }
 
 export interface NotificationSettings {
-  push: boolean;
+  inApp: boolean;
   email: boolean;
+  push: boolean;
   sms: boolean;
   whatsapp: boolean;
 }
 
-export interface StaffMember {
+export interface SeasonSettings {
   id: string;
   name: string;
-  role: string;
-  teams: string;
-  twoFactorEnabled: boolean;
+  active: boolean;
 }

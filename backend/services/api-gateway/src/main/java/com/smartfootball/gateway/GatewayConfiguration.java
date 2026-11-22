@@ -27,7 +27,7 @@ public class GatewayConfiguration {
         cors.setAllowedOrigins(origins);
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "If-Match"));
-        cors.setExposedHeaders(List.of("Location", "ETag", "Retry-After"));
+        cors.setExposedHeaders(List.of("Location", "ETag", "Retry-After", "Content-Disposition"));
         cors.setAllowCredentials(false);
         cors.setMaxAge(3600L);
         var source = new UrlBasedCorsConfigurationSource(); source.registerCorsConfiguration("/**", cors);

@@ -119,4 +119,4 @@ sfa:
   security:
     audience: ${KEYCLOAK_AUDIENCE:sfa-gateway}
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200,http://localhost:8100,capacitor://localhost}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200,http://localhost:8100,capacitor://localhost,https://localhost}

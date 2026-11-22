@@ -1,11 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { IonContent, IonHeader, IonIcon, IonSearchbar, IonTitle, IonToolbar } from '@ionic/angular/standalone';
 import { PlayerService } from '../../core/services/player.service';
-import { DOSSIER_LABELS, DossierStatus } from '../../core/models/player.model';
+import { DOSSIER_LABELS, DossierStatus, Player } from '../../core/models/player.model';
 import { AvatarComponent } from '../../shared/ui/avatar/avatar.component';
+import { RequestState } from '../../core/api/request-state';
+import { RequestStatusComponent } from '../../shared/ui/request-status/request-status.component';
 
-const CATEGORIES = ['Toutes', 'U9', 'U11', 'U13', 'U15', 'U17', 'U19'];
 const PAGE_SIZE = 7;
 
 const DOSSIER_TONE: Record<DossierStatus, string> = {
@@ -17,8 +18,7 @@ const DOSSIER_TONE: Record<DossierStatus, string> = {
 @Component({
   selector: 'sfa-players',
   standalone: true,
-  imports: [CommonModule, IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, IonSearchbar, AvatarComponent],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CommonModule, IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, IonSearchbar, AvatarComponent, RequestStatusComponent],
   template: `
     <ion-header class="ion-no-border">
       <ion-toolbar color="light">
@@ -36,7 +36,7 @@ const DOSSIER_TONE: Record<DossierStatus, string> = {
 
     <ion-content [fullscreen]="true">
       <div class="flex gap-2 overflow-x-auto px-4 pb-3 pt-3">
-        @for (cat of categories; track cat) {
+        @for (cat of categories(); track cat) {
           <button
             type="button"
             (click)="setCategory(cat)"
@@ -49,25 +49,22 @@ const DOSSIER_TONE: Record<DossierStatus, string> = {
       </div>
 
       <div class="flex flex-col divide-y divide-night-900/6 px-4">
+        <sfa-request-status [loading]="players.loading()" [error]="players.error()" (retry)="ionViewWillEnter()" />
         @for (player of pagedPlayers(); track player.id) {
           <div class="flex items-center gap-3 py-3.5">
             <sfa-avatar [initials]="player.initials" [size]="40" />
             <div class="min-w-0 flex-1">
               <p class="truncate font-semibold text-night-900">{{ player.firstName }} {{ player.lastName }}</p>
               <p class="text-xs text-night-900/45">{{ player.category }} · n° {{ player.jerseyNumber }} · {{ player.position }}</p>
-              <div class="mt-1.5 flex items-center gap-2">
-                <div class="h-1.5 w-20 overflow-hidden rounded-full bg-night-900/8">
-                  <div class="h-full rounded-full bg-pitch" [style.width.%]="player.attendanceRate"></div>
-                </div>
-                <span class="text-xs text-night-900/50">{{ player.attendanceRate }} %</span>
-              </div>
             </div>
             <span class="shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold" [class]="dossierTone[player.dossierStatus]">
               {{ dossierLabels[player.dossierStatus] }}
             </span>
           </div>
         } @empty {
-          <p class="py-10 text-center text-sm text-night-900/40">Aucun joueur ne correspond à cette recherche.</p>
+          @if (players.value()) {
+            <p class="py-10 text-center text-sm text-night-900/65">Aucun joueur ne correspond à cette recherche.</p>
+          }
         }
       </div>
 
@@ -90,11 +87,12 @@ const DOSSIER_TONE: Record<DossierStatus, string> = {
 export class PlayersPage {
   private readonly playerService = inject(PlayerService);
 
-  readonly categories = CATEGORIES;
+  readonly players = new RequestState<Player[]>();
+  readonly categories = computed(() => ['Toutes', ...new Set((this.players.value() ?? []).map((player) => player.category))]);
   readonly dossierLabels = DOSSIER_LABELS;
   readonly dossierTone = DOSSIER_TONE;
 
-  readonly category = signal('U15');
+  readonly category = signal('Toutes');
   readonly query = signal('');
   readonly page = signal(1);
 
@@ -102,12 +100,18 @@ export class PlayersPage {
     const category = this.category();
     const query = this.query().trim().toLowerCase();
 
-    return this.playerService.players().filter((p) => {
+    return (this.players.value() ?? []).filter((p) => {
       const matchesCategory = category === 'Toutes' || p.category === category;
       const matchesQuery = !query || `${p.firstName} ${p.lastName}`.toLowerCase().includes(query);
       return matchesCategory && matchesQuery;
     });
   });
+
+  ionViewWillEnter(): void {
+    this.category.set('Toutes');
+    this.page.set(1);
+    this.players.load(this.playerService.list());
+  }
 
   readonly totalPages = computed(() => Math.max(1, Math.ceil(this.filteredPlayers().length / PAGE_SIZE)));
 

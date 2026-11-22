@@ -1,42 +1,39 @@
-export type ConvocationStatus = 'confirmed' | 'pending' | 'unavailable';
+export type ConvocationStatus = 'CONFIRMED' | 'PENDING' | 'UNAVAILABLE';
 export type MatchResultStatus = 'win' | 'draw' | 'loss';
+export type MatchStatus = 'SCHEDULED' | 'COMPLETED' | 'CANCELLED';
 
-export interface UpcomingMatch {
-  id: string;
+export interface MatchInput {
+  teamId: string;
   competition: string;
   homeTeam: string;
   awayTeam: string;
-  dateLabel: string;
-  shortDateLabel: string;
   venue: string;
-  isHome: boolean;
+  home: boolean;
+  startsAt: string;
+  endsAt: string;
+}
+
+export interface MatchFixture extends MatchInput {
+  id: string;
+  version: number;
+  status: MatchStatus;
   convocationPublished: boolean;
-  convokedCount: number;
-  noResponseCount: number;
+  scoreHome: number | null;
+  scoreAway: number | null;
+  outcome: MatchResultStatus | null;
+  formation: string | null;
 }
 
 export interface ConvocationEntry {
   playerId: string;
-  playerName: string;
-  initials: string;
-  position: string;
   status: ConvocationStatus;
 }
 
 export interface LineupSlot {
+  playerId: string;
   jerseyNumber: number;
-  x: number; // percentage 0-100 across pitch width
-  y: number; // percentage 0-100 across pitch height
-  isGoalkeeper?: boolean;
-  isCaptain?: boolean;
-}
-
-export interface MatchResult {
-  id: string;
-  dateLabel: string;
-  home: string;
-  away: string;
-  scoreHome: number;
-  scoreAway: number;
-  outcome: MatchResultStatus;
+  x: number;
+  y: number;
+  goalkeeper: boolean;
+  captain: boolean;
 }

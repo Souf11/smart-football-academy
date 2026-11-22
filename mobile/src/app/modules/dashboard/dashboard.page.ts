@@ -1,165 +1,144 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { IonContent, IonHeader, IonIcon, IonTitle, IonToolbar } from '@ionic/angular/standalone';
+import { IonContent, IonHeader, IonTitle, IonToolbar } from '@ionic/angular/standalone';
+import { Api } from '../../core/api/api';
+import { RequestState } from '../../core/api/request-state';
+import { dateLabel, daysFrom, timeLabel } from '../../core/date';
+import { Match } from '../../core/models/match.model';
+import { Team } from '../../core/models/team.model';
+import { TrainingSession } from '../../core/models/training.model';
 import { AuthService } from '../../core/services/auth.service';
-import { TeamService } from '../../core/services/team.service';
-import { TrainingService } from '../../core/services/training.service';
 import { MatchService } from '../../core/services/match.service';
-import { PaymentService } from '../../core/services/payment.service';
-import { VideoAnalysisService } from '../../core/services/video-analysis.service';
-import { HeatmapPitchComponent } from '../../shared/ui/heatmap-pitch/heatmap-pitch.component';
+import { TrainingService } from '../../core/services/training.service';
+import { RequestStatusComponent } from '../../shared/ui/request-status/request-status.component';
+import { TeamPickerComponent } from '../../shared/ui/team-picker/team-picker.component';
+
+interface DashboardSummary {
+  players?: number;
+  teams?: number;
+  teamPlayers?: number;
+  attendance?: { status: string; data: { attendanceRatePct: number | null } | null };
+  finance?: { status: string; data: { currency: string; overdue: number } | null };
+  performance?: { status: string; data: { reviewedReports?: number } | null };
+}
 
 @Component({
   selector: 'sfa-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink, IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, HeatmapPitchComponent],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, IonHeader, IonToolbar, IonTitle, IonContent, RequestStatusComponent, TeamPickerComponent],
   template: `
     <ion-header class="ion-no-border">
-      <ion-toolbar color="light">
-        <ion-title class="font-display text-xl font-bold uppercase">Bonjour, {{ firstName() }}</ion-title>
-      </ion-toolbar>
+      <ion-toolbar color="light"><ion-title>Bonjour{{ firstName() ? ', ' + firstName() : '' }}</ion-title></ion-toolbar>
     </ion-header>
-
-    <ion-content [fullscreen]="true">
-      <div class="flex flex-col gap-4 px-4 py-4">
-        <p class="-mt-1 text-sm text-night-900/55">{{ todayLabel }} · {{ team().category }} · Saison 2026/27</p>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div class="card">
-            <p class="text-xs text-night-900/55">Joueurs</p>
-            <p class="mt-1 font-display text-3xl font-bold text-night-900">{{ team().playerCount }}</p>
-            <p class="text-xs text-night-900/50">{{ team().category }}</p>
-          </div>
-          <div class="card">
-            <p class="text-xs text-night-900/55">Présence</p>
-            <p class="mt-1 font-display text-3xl font-bold text-night-900">{{ attendanceRate }} %</p>
-            <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-night-900/8">
-              <div class="h-full rounded-full bg-pitch" [style.width.%]="attendanceRate"></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="rounded-2xl bg-night-900 p-5 text-white shadow-sm">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-sm text-white/70">Prochain match</p>
-              <p class="mt-1 font-display text-3xl font-bold text-amber-600">{{ upcomingMatch().shortDateLabel }}</p>
-              <p class="mt-1 text-sm text-white/60">{{ upcomingMatch().venue }} · 31 octobre</p>
-            </div>
-            <a routerLink="/matchs" class="flex h-10 w-10 items-center justify-center rounded-full bg-white/10">
-              <ion-icon name="football-outline" class="text-lg text-amber-600" />
-            </a>
-          </div>
-        </div>
-
-        <div class="card flex items-center justify-between">
-          <div>
-            <p class="font-semibold text-night-900">{{ upcomingMatch().noResponseCount }} convocations sans réponse</p>
-            <p class="text-sm text-night-900/50">Relancez les parents concernés.</p>
-          </div>
-          <a routerLink="/matchs" class="shrink-0 text-sm font-semibold text-pitch">Voir</a>
-        </div>
-
-        <div class="card p-0">
-          <div class="flex items-center justify-between px-4 pt-4">
-            <h2 class="font-display text-lg font-bold uppercase tracking-wide text-night-900">Prochaines séances</h2>
-            <a routerLink="/tabs/entrainements" class="text-sm font-semibold text-pitch">Tout voir</a>
-          </div>
-          <div class="mt-2 flex flex-col divide-y divide-night-900/6 px-4 pb-2">
-            @for (session of upcomingSessions(); track session.id) {
-              <div class="flex items-center justify-between gap-3 py-3">
-                <div class="flex items-center gap-3">
-                  <div class="flex h-11 w-11 flex-col items-center justify-center rounded-xl bg-mist text-center">
-                    <span class="text-[9px] font-bold uppercase text-night-900/50">{{ session.dayLabel }}</span>
-                    <span class="font-display text-base font-bold leading-none text-night-900">{{ session.dayNumber }}</span>
-                  </div>
-                  <div class="min-w-0">
-                    <p class="truncate font-semibold text-night-900">{{ session.title }}</p>
-                    <p class="text-xs text-night-900/50">{{ session.time }} · {{ session.location }}</p>
-                  </div>
-                </div>
-              </div>
+    <ion-content>
+      <main class="grid gap-4 px-4 py-4">
+        <p class="text-sm text-night-900/65">{{ todayLabel }}</p>
+        <sfa-team-picker (teamChange)="select($event)" />
+        @if (team(); as selectedTeam) {
+          <p class="text-sm text-night-900/65">Saison {{ selectedTeam.season }}</p>
+        }
+        <sfa-request-status [loading]="summary.loading()" [error]="summary.error()" (retry)="loadSummary()" />
+        @if (summary.value(); as counts) {
+          <div class="card grid grid-cols-2 gap-4 text-sm">
+            @if (counts.teamPlayers !== undefined || counts.players !== undefined) {
+              <a routerLink="/tabs/joueurs">Joueurs <strong class="block text-lg">{{ counts.teamPlayers ?? counts.players }}</strong></a>
+            }
+            @if (counts.attendance; as attendance) {
+              <a routerLink="/tabs/entrainements">Présence
+                <strong class="block text-lg">{{ attendance.data?.attendanceRatePct != null ? attendance.data?.attendanceRatePct + '%' : '—' }}</strong>
+              </a>
+            }
+            @if (counts.performance?.data?.reviewedReports != null) {
+              <a routerLink="/analyse-video">Rapports relus <strong class="block text-lg">{{ counts.performance?.data?.reviewedReports }}</strong></a>
+            }
+            @if (counts.finance?.data; as finance) {
+              <a routerLink="/paiements">Cotisations en retard <strong class="block text-lg">{{ finance.overdue }} {{ finance.currency }}</strong></a>
             }
           </div>
-        </div>
-
-        <div class="card">
-          <div class="mb-3 flex items-center justify-between">
-            <h2 class="font-display text-lg font-bold uppercase tracking-wide text-night-900">Dernière analyse vidéo</h2>
-            @if (report().reviewedByCoach) {
-              <span class="pill bg-pitch-50 text-pitch-700">
-                <ion-icon name="checkmark-outline" class="text-xs" />
-                Relu
-              </span>
+        }
+        @if (team()) {
+          <section class="card">
+            <div class="flex items-center justify-between gap-3">
+              <h2 class="font-semibold">Prochains matchs</h2>
+              <a routerLink="/tabs/matchs" class="text-sm font-semibold text-pitch">Tous les matchs</a>
+            </div>
+            <sfa-request-status [loading]="matches.loading()" [error]="matches.error()" (retry)="loadSchedule()" />
+            @if (upcomingMatches(); as items) {
+              @for (item of items; track item.id) {
+                <div class="mt-3 border-t border-night-900/10 pt-3 text-sm">
+                  <p class="font-semibold">{{ item.homeTeam }} – {{ item.awayTeam }}</p>
+                  <p>{{ dateLabel(item.startsAt) }}, {{ timeLabel(item.startsAt) }} · {{ item.venue }}</p>
+                </div>
+              } @empty { <p class="mt-3 text-sm">Aucun match prévu dans les 30 prochains jours.</p> }
             }
-          </div>
-          <sfa-heatmap-pitch [zones]="report().heatZones" />
-          <div class="mt-3 flex items-center justify-between">
-            <p class="text-sm text-night-900/50">Carte de chaleur, passes, tirs</p>
-            <a routerLink="/analyse-video" class="whitespace-nowrap text-sm font-semibold text-pitch">Ouvrir</a>
-          </div>
-        </div>
-
-        <div class="card">
-          <h2 class="mb-3 font-display text-lg font-bold uppercase tracking-wide text-night-900">À traiter</h2>
-          <div class="flex flex-col divide-y divide-night-900/6">
-            <a routerLink="/paiements" class="flex items-center justify-between gap-3 py-3">
-              <div class="flex items-center gap-3">
-                <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-                  <ion-icon name="card-outline" class="text-base" />
+          </section>
+          <section class="card">
+            <div class="flex items-center justify-between gap-3">
+              <h2 class="font-semibold">Prochaines séances</h2>
+              <a routerLink="/tabs/entrainements" class="text-sm font-semibold text-pitch">Toutes les séances</a>
+            </div>
+            <sfa-request-status [loading]="trainings.loading()" [error]="trainings.error()" (retry)="loadSchedule()" />
+            @if (upcomingTrainings(); as items) {
+              @for (item of items; track item.id) {
+                <div class="mt-3 border-t border-night-900/10 pt-3 text-sm">
+                  <p class="font-semibold">{{ item.title }}</p>
+                  <p>{{ dateLabel(item.startsAt) }}, {{ timeLabel(item.startsAt) }} · {{ item.location }}</p>
                 </div>
-                <p class="font-semibold text-night-900">{{ overdueCount() }} cotisations en retard</p>
-              </div>
-              <ion-icon name="chevron-forward-outline" class="text-night-900/30" />
-            </a>
-            <a routerLink="/tabs/joueurs" class="flex items-center justify-between gap-3 py-3">
-              <div class="flex items-center gap-3">
-                <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-pitch-50 text-pitch">
-                  <ion-icon name="trending-up-outline" class="text-base" />
-                </div>
-                <p class="font-semibold text-night-900">Charge élevée pour 2 joueurs</p>
-              </div>
-              <ion-icon name="chevron-forward-outline" class="text-night-900/30" />
-            </a>
-          </div>
-        </div>
-      </div>
+              } @empty { <p class="mt-3 text-sm">Aucune séance prévue dans les 30 prochains jours.</p> }
+            }
+          </section>
+        }
+      </main>
     </ion-content>
   `,
 })
 export class DashboardPage {
+  private readonly api = inject(Api);
   private readonly auth = inject(AuthService);
-  private readonly teamService = inject(TeamService);
-  private readonly trainingService = inject(TrainingService);
   private readonly matchService = inject(MatchService);
-  private readonly paymentService = inject(PaymentService);
-  private readonly videoService = inject(VideoAnalysisService);
-
-  readonly todayLabel = this.trainingService.today.toLocaleDateString('fr-FR', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  });
-
+  private readonly trainingService = inject(TrainingService);
+  readonly team = signal<Team | null>(null);
   readonly firstName = computed(() => this.auth.currentUser()?.firstName ?? '');
-  readonly team = computed(() => this.teamService.teams().find((t) => t.isOwn) ?? this.teamService.teams()[0]);
-  readonly attendanceRate = 91;
+  readonly summary = new RequestState<DashboardSummary>();
+  readonly matches = new RequestState<Match[]>();
+  readonly trainings = new RequestState<TrainingSession[]>();
+  readonly upcomingMatches = computed(() => this.matches.value()?.filter((row) => row.status === 'SCHEDULED').slice(0, 3));
+  readonly upcomingTrainings = computed(() => this.trainings.value()?.filter((row) => row.status === 'SCHEDULED').slice(0, 3));
+  readonly todayLabel = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  readonly dateLabel = dateLabel;
+  readonly timeLabel = timeLabel;
 
-  readonly upcomingMatch = this.matchService.upcoming;
-  readonly report = this.videoService.report;
-  readonly overdueCount = this.paymentService.overdueInvoiceCount;
+  ionViewWillEnter(): void {
+    this.loadSummary();
+    this.loadSchedule();
+  }
 
-  private readonly dayLabels = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+  select(team: Team | null): void {
+    this.team.set(team);
+    this.loadSummary();
+    this.loadSchedule();
+  }
 
-  readonly upcomingSessions = computed(() =>
-    this.trainingService
-      .sessions()
-      .filter((s) => s.kind !== 'other')
-      .map((s) => {
-        const date = new Date(s.date);
-        return { ...s, dayLabel: this.dayLabels[date.getDay()], dayNumber: date.getDate() };
-      })
-  );
+  loadSummary(): void {
+    const teamId = this.team()?.id;
+    const staff = this.auth.hasRole('admin', 'technical_director', 'coach', 'medical', 'analyst');
+    const playerId = !staff && this.auth.hasRole('parent', 'player') ? this.auth.currentUser()?.playerIds[0] : undefined;
+    if (!playerId && !this.auth.hasRole('admin', 'technical_director', 'medical') && !(teamId && staff)) return;
+    this.summary.load(this.api.get<DashboardSummary>('/dashboard', {
+      ...(teamId ? { teamId } : {}),
+      ...(playerId ? { playerId } : {}),
+    }));
+  }
+
+  loadSchedule(): void {
+    const team = this.team();
+    if (!team) {
+      this.matches.reset();
+      this.trainings.reset();
+      return;
+    }
+    const now = new Date();
+    this.matches.load(this.matchService.list(team.id, now, daysFrom(now, 30)));
+    this.trainings.load(this.trainingService.list(team.id, now, daysFrom(now, 30)));
+  }
 }

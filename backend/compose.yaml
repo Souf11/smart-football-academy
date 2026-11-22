@@ -1,4 +1,6 @@
 name: sfa-workspace-backend
+x-allowed-origins: &allowed-origins ${CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://localhost:8100,capacitor://localhost,https://localhost}
+x-jvm-options: &jvm-options ${SFA_JAVA_TOOL_OPTIONS:--XX:ActiveProcessorCount=2 -Xms64m -Xmx384m}
 services:
   postgres:
     image: postgres:16-alpine
@@ -70,11 +72,33 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY}
       MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY}
+      MINIO_API_CORS_ALLOW_ORIGIN: *allowed-origins
     ports:
     - ${MINIO_PUBLISH_PORT:-9000}:9000
     - ${MINIO_CONSOLE_PORT:-9001}:9001
     volumes:
     - minio-data:/data
+    healthcheck:
+      test: [CMD, wget, -qO, /dev/null, http://127.0.0.1:9000/minio/health/ready]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  storage-init:
+    image: public.ecr.aws/aws-cli/aws-cli:2.27.41
+    environment:
+      AWS_ACCESS_KEY_ID: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY}
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: [/bin/sh, -ec]
+    command:
+    - |
+      for bucket in sfa-videos sfa-documents; do
+        aws --endpoint-url http://minio:9000 s3api head-bucket --bucket "$$bucket" 2>/dev/null ||
+          aws --endpoint-url http://minio:9000 s3api create-bucket --bucket "$$bucket";
+      done
+    depends_on:
+      minio:
+        condition: service_healthy
   mailpit:
     image: axllent/mailpit:v1.20
     ports:
@@ -103,15 +127,31 @@ services:
     - ${KEYCLOAK_PUBLISH_PORT:-8081}:8080
     volumes:
     - ./config/keycloak-realm.json:/opt/keycloak/data/import/realm.json:ro
+    - ./config/themes/smart-football:/opt/keycloak/themes/smart-football:ro
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test:
+      - CMD
+      - bash
+      - -ec
+      - >-
+        exec 3<>/dev/tcp/127.0.0.1/8080;
+        printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3;
+        read -r status <&3;
+        [[ "$$status" == *' 200 '* ]]
+      interval: 5s
+      timeout: 3s
+      start_period: 30s
+      retries: 30
   academy-service:
     build:
       context: .
       dockerfile: services/academy-service/Dockerfile
     environment:
       SERVER_PORT: '8080'
+      JAVA_TOOL_OPTIONS: *jvm-options
       POSTGRES_HOST: postgres
       POSTGRES_PORT: '5432'
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}/realms/smart-football-realm
@@ -129,7 +169,7 @@ services:
       PLAYER_SERVICE_URL: http://academy-service:8080
       SMTP_HOST: mailpit
       CLAMAV_HOST: clamav
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://localhost:8100,capacitor://localhost}
+      CORS_ALLOWED_ORIGINS: *allowed-origins
       DB_PASSWORD: ${ACADEMY_DB_PASSWORD}
       TRAINING_SERVICE_URL: http://training-match-service:8080
       PAYMENT_SERVICE_URL: http://payment-service:8080
@@ -140,6 +180,14 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      storage-init:
+        condition: service_completed_successfully
+    healthcheck: &java-healthcheck
+      test: [CMD, wget, -qO, /dev/null, http://127.0.0.1:8080/actuator/health/liveness]
+      interval: 5s
+      timeout: 3s
+      start_period: 30s
+      retries: 30
     restart: unless-stopped
   training-match-service:
     build:
@@ -147,6 +195,7 @@ services:
       dockerfile: services/training-match-service/Dockerfile
     environment:
       SERVER_PORT: '8080'
+      JAVA_TOOL_OPTIONS: *jvm-options
       POSTGRES_HOST: postgres
       POSTGRES_PORT: '5432'
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}/realms/smart-football-realm
@@ -164,7 +213,7 @@ services:
       PLAYER_SERVICE_URL: http://academy-service:8080
       SMTP_HOST: mailpit
       CLAMAV_HOST: clamav
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://localhost:8100,capacitor://localhost}
+      CORS_ALLOWED_ORIGINS: *allowed-origins
       DB_PASSWORD: ${TRAINING_DB_PASSWORD}
     depends_on:
       postgres:
@@ -178,6 +227,7 @@ services:
       dockerfile: services/video-service/Dockerfile
     environment:
       SERVER_PORT: '8080'
+      JAVA_TOOL_OPTIONS: *jvm-options
       POSTGRES_HOST: postgres
       POSTGRES_PORT: '5432'
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}/realms/smart-football-realm
@@ -195,13 +245,15 @@ services:
       PLAYER_SERVICE_URL: http://academy-service:8080
       SMTP_HOST: mailpit
       CLAMAV_HOST: clamav
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://localhost:8100,capacitor://localhost}
+      CORS_ALLOWED_ORIGINS: *allowed-origins
       DB_PASSWORD: ${VIDEO_DB_PASSWORD}
     depends_on:
       postgres:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      storage-init:
+        condition: service_completed_successfully
     restart: unless-stopped
   analytics-service:
     build:
@@ -209,6 +261,7 @@ services:
       dockerfile: services/analytics-service/Dockerfile
     environment:
       SERVER_PORT: '8080'
+      JAVA_TOOL_OPTIONS: *jvm-options
       POSTGRES_HOST: postgres
       POSTGRES_PORT: '5432'
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}/realms/smart-football-realm
@@ -226,7 +279,7 @@ services:
       PLAYER_SERVICE_URL: http://academy-service:8080
       SMTP_HOST: mailpit
       CLAMAV_HOST: clamav
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://localhost:8100,capacitor://localhost}
+      CORS_ALLOWED_ORIGINS: *allowed-origins
       DB_PASSWORD: ${ANALYTICS_DB_PASSWORD}
       FOOTBALL_API_KEY: ${FOOTBALL_API_KEY:-}
     depends_on:
@@ -241,6 +294,7 @@ services:
       dockerfile: services/notification-service/Dockerfile
     environment:
       SERVER_PORT: '8080'
+      JAVA_TOOL_OPTIONS: *jvm-options
       POSTGRES_HOST: postgres
       POSTGRES_PORT: '5432'
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}/realms/smart-football-realm
@@ -258,7 +312,7 @@ services:
       PLAYER_SERVICE_URL: http://academy-service:8080
       SMTP_HOST: mailpit
       CLAMAV_HOST: clamav
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://localhost:8100,capacitor://localhost}
+      CORS_ALLOWED_ORIGINS: *allowed-origins
       DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD}
       PUSH_PROVIDER_URL: ${PUSH_PROVIDER_URL:-}
       PUSH_PROVIDER_TOKEN: ${PUSH_PROVIDER_TOKEN:-}
@@ -278,6 +332,7 @@ services:
       dockerfile: services/medical-service/Dockerfile
     environment:
       SERVER_PORT: '8080'
+      JAVA_TOOL_OPTIONS: *jvm-options
       POSTGRES_HOST: postgres
       POSTGRES_PORT: '5432'
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}/realms/smart-football-realm
@@ -295,7 +350,7 @@ services:
       PLAYER_SERVICE_URL: http://academy-service:8080
       SMTP_HOST: mailpit
       CLAMAV_HOST: clamav
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://localhost:8100,capacitor://localhost}
+      CORS_ALLOWED_ORIGINS: *allowed-origins
       DB_PASSWORD: ${MEDICAL_DB_PASSWORD}
       MEDICAL_ENCRYPTION_KEY: ${MEDICAL_ENCRYPTION_KEY:?Set a base64-encoded 32-byte
         medical encryption key}
@@ -311,6 +366,7 @@ services:
       dockerfile: services/payment-service/Dockerfile
     environment:
       SERVER_PORT: '8080'
+      JAVA_TOOL_OPTIONS: *jvm-options
       POSTGRES_HOST: postgres
       POSTGRES_PORT: '5432'
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}/realms/smart-football-realm
@@ -328,7 +384,7 @@ services:
       PLAYER_SERVICE_URL: http://academy-service:8080
       SMTP_HOST: mailpit
       CLAMAV_HOST: clamav
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://localhost:8100,capacitor://localhost}
+      CORS_ALLOWED_ORIGINS: *allowed-origins
       DB_PASSWORD: ${PAYMENT_DB_PASSWORD}
       YOUCANPAY_PRIVATE_KEY: ${YOUCANPAY_PRIVATE_KEY:-}
       YOUCANPAY_PUBLIC_KEY: ${YOUCANPAY_PUBLIC_KEY:-}
@@ -345,10 +401,11 @@ services:
       dockerfile: services/api-gateway/Dockerfile
     environment:
       SERVER_PORT: '8080'
+      JAVA_TOOL_OPTIONS: *jvm-options
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8081}/realms/smart-football-realm
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/smart-football-realm/protocol/openid-connect/certs
       REDIS_HOST: redis
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:4200,http://localhost:8100,capacitor://localhost}
+      CORS_ALLOWED_ORIGINS: *allowed-origins
       ACADEMY_SERVICE_URL: http://academy-service:8080
       PLAYER_SERVICE_URL: http://academy-service:8080
       TRAINING_SERVICE_URL: http://training-match-service:8080
@@ -357,8 +414,34 @@ services:
       NOTIFICATION_SERVICE_URL: http://notification-service:8080
       MEDICAL_SERVICE_URL: http://medical-service:8080
       PAYMENT_SERVICE_URL: http://payment-service:8080
+    depends_on:
+      academy-service:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck: *java-healthcheck
     ports:
     - ${GATEWAY_PUBLISH_PORT:-8080}:8080
+    restart: unless-stopped
+  frontend:
+    build: ../frontend
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+        restart: true
+    ports:
+    - 127.0.0.1:4200:80
+    restart: unless-stopped
+  mobile-web:
+    build: ../mobile
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+        restart: true
+    ports:
+    - 127.0.0.1:8100:80
     restart: unless-stopped
 volumes:
   postgres-data: {}

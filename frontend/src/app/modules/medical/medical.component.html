@@ -1,0 +1,201 @@
+<sfa-page-header title="Suivi médical" />
+
+@if (playerError()) {
+  <p class="mb-3 text-sm text-rose-700" role="alert">{{ playerError() }}</p>
+  <button type="button" class="btn-secondary" (click)="loadPlayers()">Réessayer</button>
+} @else if (loadingPlayers()) {
+  <p class="text-sm" role="status">Chargement des joueurs…</p>
+} @else if (!players().length) {
+  <p class="text-sm">Aucun joueur accessible.</p>
+} @else {
+  <label class="mb-5 block max-w-md text-sm font-semibold">Joueur
+    <select class="input-field mt-1" [ngModel]="player()?.id ?? ''" [disabled]="busy()"
+            (ngModelChange)="selectPlayer($event)">
+      <option value="" disabled>Choisir un joueur</option>
+      @for (item of players(); track item.id) {
+        <option [value]="item.id">{{ item.firstName }} {{ item.lastName }} · {{ item.category }}</option>
+      }
+    </select>
+  </label>
+}
+
+@if (player(); as selected) {
+  @if (mutationError()) { <p class="mb-3 text-sm text-rose-700" role="alert">{{ mutationError() }}</p> }
+  @if (notice()) { <p class="mb-3 text-sm text-pitch" role="status">{{ notice() }}</p> }
+
+  <section class="card mb-4" aria-labelledby="availability-heading">
+    <h2 class="mb-2 text-xl font-bold" id="availability-heading">Disponibilité sportive</h2>
+    @if (loadingAvailability()) { <p class="text-sm" role="status">Chargement…</p> }
+    @else if (availabilityError()) { <p class="text-sm text-rose-700" role="alert">{{ availabilityError() }}</p> }
+    @else {
+      @if (availability(); as assessment) {
+        <p class="text-sm">{{ availabilityLabels[assessment.status] }} · {{ assessment.updatedAt | date:'dd/MM/yyyy' }}</p>
+      } @else { <p class="text-sm">Aucune disponibilité renseignée.</p> }
+
+      @if (canWrite() && selected.teamId) {
+        <form class="mt-3 flex flex-wrap items-end gap-3" (ngSubmit)="saveAvailability(selected)">
+          <label class="text-sm font-semibold">Statut
+            <select class="input-field mt-1" name="availability" [(ngModel)]="availabilityChoice" [disabled]="busy()" required>
+              <option value="" disabled>Choisir un statut</option>
+              @for (status of availabilityStatuses; track status) {
+                <option [value]="status">{{ availabilityLabels[status] }}</option>
+              }
+            </select>
+          </label>
+          <button type="submit" class="btn-primary" [disabled]="busy() || !availabilityChoice">Enregistrer</button>
+        </form>
+      } @else if (canWrite()) {
+        <p class="mt-2 text-sm">Une équipe principale est nécessaire pour enregistrer la disponibilité ou une blessure.</p>
+      }
+    }
+  </section>
+
+  @if (canReadClinical()) {
+    <section class="card" aria-label="Dossier médical">
+      <nav class="mb-4 flex flex-wrap gap-3 border-b border-night-900/10" aria-label="Dossier médical">
+        @for (tab of sections(); track tab.key) {
+          <button type="button" class="border-b-2 border-transparent px-2 pb-2 text-sm font-semibold"
+                  [class.!border-pitch]="section() === tab.key" [attr.aria-pressed]="section() === tab.key"
+                  [disabled]="busy()" (click)="openSection(tab.key)">{{ tab.label }}</button>
+        }
+      </nav>
+
+      @if (sectionLoading()) { <p class="text-sm" role="status">Chargement du dossier…</p> }
+      @else if (sectionError()) {
+        <p class="text-sm text-rose-700" role="alert">{{ sectionError() }}</p>
+        <button type="button" class="btn-secondary mt-2" (click)="loadPage(pageNumber())">Réessayer</button>
+      } @else {
+        @switch (section()) {
+          @case ('injuries') {
+            @if (canWrite() && selected.teamId && !injuryDraft) {
+              <button type="button" class="btn-primary mb-3" [disabled]="busy()" (click)="editInjury()">Ajouter une blessure</button>
+            }
+            @if (injuryDraft; as draft) {
+              <form class="mb-4 grid gap-3 border-b pb-4 sm:grid-cols-2" #injuryForm="ngForm" (ngSubmit)="saveInjury(selected)">
+                <label class="text-sm font-semibold">Date de la blessure
+                  <input class="input-field mt-1" type="date" name="injuredOn" [(ngModel)]="draft.injuredOn" [max]="today" required />
+                </label>
+                <label class="text-sm font-semibold">Statut
+                  <select class="input-field mt-1" name="injuryStatus" [(ngModel)]="draft.status" required>
+                    @for (status of injuryStatuses; track status) { <option [value]="status">{{ injuryLabels[status] }}</option> }
+                  </select>
+                </label>
+                <label class="text-sm font-semibold">Retour prévu
+                  <input class="input-field mt-1" type="date" name="expectedReturnOn" [(ngModel)]="draft.expectedReturnOn" [min]="draft.injuredOn" />
+                </label>
+                @if (draft.status === 'RESOLVED') {
+                  <label class="text-sm font-semibold">Date de clôture
+                    <input class="input-field mt-1" type="date" name="resolvedOn" [(ngModel)]="draft.resolvedOn" [min]="draft.injuredOn" [max]="today" required />
+                  </label>
+                }
+                <label class="text-sm font-semibold sm:col-span-2">Diagnostic
+                  <textarea class="input-field mt-1" name="diagnosis" rows="2" maxlength="10000" [(ngModel)]="draft.diagnosis" required></textarea>
+                </label>
+                <label class="text-sm font-semibold">Traitement
+                  <textarea class="input-field mt-1" name="treatment" rows="2" maxlength="10000" [(ngModel)]="draft.treatment"></textarea>
+                </label>
+                <label class="text-sm font-semibold">Protocole de reprise
+                  <textarea class="input-field mt-1" name="returnProtocol" rows="2" maxlength="10000" [(ngModel)]="draft.returnProtocol"></textarea>
+                </label>
+                <div class="flex flex-wrap gap-2 sm:col-span-2">
+                  <button type="submit" class="btn-primary" [disabled]="busy() || injuryForm.invalid || !draft.diagnosis.trim()">Enregistrer la blessure</button>
+                  <button type="button" class="btn-secondary" [disabled]="busy()" (click)="resetForms()">Annuler</button>
+                </div>
+              </form>
+            }
+            <ul class="divide-y divide-night-900/10">
+              @for (injury of injuries(); track injury.id) {
+                <li class="py-3 text-sm">
+                  <p><strong>{{ injury.injuredOn | date:'dd/MM/yyyy' }}</strong> · {{ injuryLabels[injury.status] }}</p>
+                  <dl class="mt-1 break-words">
+                    <dt class="font-semibold">Diagnostic</dt><dd class="whitespace-pre-wrap">{{ injury.diagnosis }}</dd>
+                    @if (injury.treatment) {
+                      <dt class="mt-1 font-semibold">Traitement</dt><dd class="whitespace-pre-wrap">{{ injury.treatment }}</dd>
+                    }
+                    @if (injury.returnProtocol) {
+                      <dt class="mt-1 font-semibold">Protocole de reprise</dt><dd class="whitespace-pre-wrap">{{ injury.returnProtocol }}</dd>
+                    }
+                    @if (injury.expectedReturnOn) {
+                      <dt class="mt-1 font-semibold">Retour prévu</dt><dd>{{ injury.expectedReturnOn | date:'dd/MM/yyyy' }}</dd>
+                    }
+                    @if (injury.resolvedOn) {
+                      <dt class="mt-1 font-semibold">Clôture</dt><dd>{{ injury.resolvedOn | date:'dd/MM/yyyy' }}</dd>
+                    }
+                  </dl>
+                  @if (canWrite()) {
+                    <div class="mt-2 flex flex-wrap items-center gap-2">
+                      @if (deleteId() === injury.id) {
+                        <span>Supprimer cette blessure du dossier ?</span>
+                        <button type="button" class="btn-secondary" [disabled]="busy()" (click)="deleteInjury(selected, injury.id)">Confirmer</button>
+                        <button type="button" class="btn-secondary" [disabled]="busy()" (click)="deleteId.set('')">Annuler</button>
+                      } @else {
+                        @if (selected.teamId) {
+                          <button type="button" class="btn-ghost" [disabled]="busy() || !!injuryDraft" (click)="editInjury(injury)">Modifier</button>
+                        }
+                        <button type="button" class="btn-ghost" [disabled]="busy() || !!injuryDraft" (click)="deleteId.set(injury.id)">Supprimer</button>
+                      }
+                    </div>
+                  }
+                </li>
+              } @empty { <li class="text-sm">Aucune blessure enregistrée.</li> }
+            </ul>
+          }
+          @case ('loads') {
+            @if (canRecordLoad() && !loadDraft) {
+              <button type="button" class="btn-primary mb-3" [disabled]="busy()" (click)="startLoad(selected)">Ajouter une charge</button>
+            }
+            @if (loadDraft; as draft) {
+              <form #loadForm="ngForm" class="mb-4 grid gap-3 border-b pb-4 sm:grid-cols-2" (ngSubmit)="saveLoad(selected)">
+                <label class="text-sm font-semibold">Date de la séance
+                  <input class="input-field mt-1" name="trainedOn" type="date" [ngModel]="draft.trainedOn" (ngModelChange)="selectLoadDate(selected, $event)" [max]="today" required />
+                </label>
+                <label class="text-sm font-semibold">Séance terminée
+                  <select class="input-field mt-1" name="sessionId" [(ngModel)]="draft.sessionId" required>
+                    <option value="" disabled>Choisir une séance</option>
+                    @for (session of trainingSessions(); track session.id) { <option [value]="session.id">{{ session.title }}</option> }
+                  </select>
+                </label>
+                @if (trainingLoading()) { <p class="text-sm sm:col-span-2" role="status">Chargement des séances…</p> }
+                @else if (trainingError()) { <p class="text-sm text-rose-700 sm:col-span-2" role="alert">{{ trainingError() }}</p> }
+                @else if (draft.trainedOn && !trainingSessions().length) { <p class="text-sm sm:col-span-2">Aucune séance terminée ce jour-là.</p> }
+                <label class="text-sm font-semibold">Durée en minutes
+                  <input class="input-field mt-1" name="duration" type="number" min="1" max="1440" [(ngModel)]="draft.durationMinutes" required />
+                </label>
+                <label class="text-sm font-semibold">Effort perçu (0 à 10)
+                  <input class="input-field mt-1" name="exertion" type="number" min="0" max="10" [(ngModel)]="draft.perceivedExertion" required />
+                </label>
+                <div class="flex flex-wrap gap-2 sm:col-span-2">
+                  <button type="submit" class="btn-primary" [disabled]="busy() || loadForm.invalid || !draft.sessionId">Enregistrer la charge</button>
+                  <button type="button" class="btn-secondary" [disabled]="busy()" (click)="resetForms()">Annuler</button>
+                </div>
+              </form>
+            }
+            <ul class="divide-y divide-night-900/10">
+              @for (load of loads(); track load.id) {
+                <li class="py-3 text-sm">
+                  <strong>{{ load.trainedOn | date:'dd/MM/yyyy' }}</strong> · {{ load.durationMinutes }} min · Effort {{ load.perceivedExertion }}/10 · Charge {{ load.sessionRpeLoad }}
+                </li>
+              } @empty { <li class="text-sm">Aucune charge enregistrée.</li> }
+            </ul>
+          }
+          @case ('audit') {
+            <ul class="divide-y divide-night-900/10">
+              @for (entry of audit(); track entry.id) {
+                <li class="break-words py-3 text-sm">
+                  <strong>{{ entry.occurredAt | date:'dd/MM/yyyy HH:mm' }}</strong> · {{ entry.action }} · {{ entry.actor }}
+                </li>
+              } @empty { <li class="text-sm">Aucune entrée dans le journal.</li> }
+            </ul>
+          }
+        }
+        @if (pageNumber() > 0 || !lastPage()) {
+          <div class="mt-3 flex items-center gap-3" aria-label="Pagination">
+            <button type="button" class="btn-secondary" [disabled]="busy() || pageNumber() === 0" (click)="loadPage(pageNumber() - 1)">Précédent</button>
+            <span class="text-sm">Page {{ pageNumber() + 1 }}</span>
+            <button type="button" class="btn-secondary" [disabled]="busy() || lastPage()" (click)="loadPage(pageNumber() + 1)">Suivant</button>
+          </div>
+        }
+      }
+    </section>
+  }
+}

@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard, twoFactorGuard } from './core/guards/auth.guard';
+import { authGuard, guestGuard, roleGuard, sessionGuard } from './core/guards/auth.guard';
+import { FEATURE_ROLES } from './core/app-access';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'tableau-de-bord' },
@@ -21,13 +22,17 @@ export const routes: Routes = [
   },
   {
     path: 'verification-2fa',
-    canActivate: [twoFactorGuard],
-    loadComponent: () =>
-      import('./modules/auth/two-factor/two-factor.component').then((m) => m.TwoFactorComponent),
+    redirectTo: 'connexion',
+  },
+  {
+    path: 'invitation/:academyId/:token',
+    canActivate: [sessionGuard],
+    loadComponent: () => import('./modules/auth/invitation/accept-invitation.component').then((m) => m.AcceptInvitationComponent),
   },
   {
     path: '',
     canActivate: [authGuard],
+    canActivateChild: [roleGuard],
     loadComponent: () => import('./shared/layout/shell/shell.component').then((m) => m.ShellComponent),
     children: [
       {
@@ -36,7 +41,13 @@ export const routes: Routes = [
       },
       {
         path: 'joueurs',
+        data: { roles: FEATURE_ROLES.players },
         loadComponent: () => import('./modules/players/players-list.component').then((m) => m.PlayersListComponent),
+      },
+      {
+        path: 'joueurs/:id',
+        data: { roles: FEATURE_ROLES.players },
+        loadComponent: () => import('./modules/players/player-profile.component').then((m) => m.PlayerProfileComponent),
       },
       {
         path: 'equipes',
@@ -53,6 +64,7 @@ export const routes: Routes = [
       },
       {
         path: 'paiements',
+        data: { roles: FEATURE_ROLES.payments },
         loadComponent: () => import('./modules/payments/payments.component').then((m) => m.PaymentsComponent),
       },
       {
@@ -62,8 +74,19 @@ export const routes: Routes = [
       },
       {
         path: 'analyse-video',
+        data: { roles: FEATURE_ROLES.video },
         loadComponent: () =>
           import('./modules/video-analysis/video-analysis.component').then((m) => m.VideoAnalysisComponent),
+      },
+      {
+        path: 'suivi-medical',
+        data: { roles: FEATURE_ROLES.medical },
+        loadComponent: () => import('./modules/medical/medical.component').then((m) => m.MedicalComponent),
+      },
+      {
+        path: 'invitations',
+        data: { roles: FEATURE_ROLES.invitations },
+        loadComponent: () => import('./modules/auth/invitation/invitations.component').then((m) => m.InvitationsComponent),
       },
       {
         path: 'parametres',

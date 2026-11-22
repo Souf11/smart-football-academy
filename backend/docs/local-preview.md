@@ -1,5 +1,7 @@
 # Local validation preview
 
+Historical preview from before client integration. For the connected applications, see the [project setup instructions](../../README.md).
+
 This document records the local preview validated on 16 November 2026, using the pulled frontend unchanged, packaged Java services, and the isolated Docker project `sfa-workspace-preview`. The user subsequently requested publication of the backend; frontend wiring remains a separate task.
 
 | Component | Local URL |

@@ -1,35 +1,42 @@
+export type PreferenceLanguage = 'fr' | 'ar' | 'en';
+
 export interface ProfileSettings {
   firstName: string;
   lastName: string;
-  email: string;
-  phone: string;
-  language: string;
+  email: string | null;
+  phone: string | null;
+  language: PreferenceLanguage;
+  version: number | null;
 }
 
 export interface SecuritySettings {
-  twoFactorEnabled: boolean;
-  passwordUpdatedLabel: string;
-  devices: ConnectedDevice[];
-}
-
-export interface ConnectedDevice {
-  id: string;
-  label: string;
-  location: string;
-  current: boolean;
+  accountManagementUrl: string;
+  staffMfaRequired: boolean;
+  authenticationLevel: string;
 }
 
 export interface NotificationSettings {
-  push: boolean;
+  inApp: boolean;
   email: boolean;
+  push: boolean;
   sms: boolean;
   whatsapp: boolean;
 }
 
-export interface StaffMember {
+export interface AcademySettings {
+  name: string;
+  timezone: string;
+  language: PreferenceLanguage;
+  rawVideoRetentionDays: number;
+  currentSeasonId: string | null;
+  version: number | null;
+}
+
+export interface Season {
   id: string;
   name: string;
-  role: string;
-  teams: string;
-  twoFactorEnabled: boolean;
+  startsOn: string;
+  endsOn: string;
+  active: boolean;
+  version: number;
 }

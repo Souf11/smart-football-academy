@@ -22,12 +22,12 @@ public final class PlayerDtos {
     public record PlayerView(UUID id, String firstName, String lastName, String initials, LocalDate birthDate,
                              String subject, UUID teamId, String category, int jerseyNumber, String position,
                              String foot, String dossierStatus, String enrollmentStatus, String photoKey, long version,
-                             java.util.List<UUID> teamIds) {
+                             java.util.List<UUID> teamIds, boolean adminApproved) {
         static PlayerView of(PlayerEntity e, java.util.List<UUID> teamIds) {
             return new PlayerView(e.getId(), e.getFirstName(), e.getLastName(),
                     (e.getFirstName().substring(0, 1) + e.getLastName().substring(0, 1)).toUpperCase(java.util.Locale.ROOT),
                     e.getBirthDate(), e.getSubject(), e.getTeamId(), e.getCategory(), e.getJerseyNumber(), e.getPosition(),
-                    e.getFoot(), e.getDossierStatus(), e.getEnrollmentStatus(), e.getPhotoKey(), e.getVersion(), java.util.List.copyOf(teamIds));
+                    e.getFoot(), e.getDossierStatus(), e.getEnrollmentStatus(), e.getPhotoKey(), e.getVersion(), java.util.List.copyOf(teamIds), e.isAdminApproved());
         }
     }
     public record TeamMembershipView(UUID teamId, boolean primary) {}

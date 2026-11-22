@@ -22,6 +22,11 @@ class PlayerController {
     Page<PlayerView> list(@RequestParam(required = false) UUID teamId, @RequestParam(required = false) @Size(max = 20) String category,
                          @RequestParam(required = false) @Size(max = 100) String query,
                          @PageableDefault(size = 20, sort = "lastName") Pageable page) { return service.list(teamId, category, query, page); }
+    @GetMapping("/players/mine") @PreAuthorize("hasAnyRole('PARENT','PLAYER')")
+    Page<PlayerView> mine(@org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.oauth2.jwt.Jwt jwt,
+                         @PageableDefault(size = 20, sort = "lastName") Pageable page) {
+        return service.familyPlayers(jwt, page);
+    }
     @GetMapping("/players/{id}") @PreAuthorize("@playerAccess.canRead(#id)")
     PlayerView get(@PathVariable UUID id) { return service.get(id); }
     @PostMapping("/players") @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasRole('ADMIN')")

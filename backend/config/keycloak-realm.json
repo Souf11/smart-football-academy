@@ -2,6 +2,7 @@
   "realm": "smart-football-realm",
   "enabled": true,
   "displayName": "Smart Football Academy",
+  "loginTheme": "smart-football",
   "sslRequired": "external",
   "registrationAllowed": true,
   "registrationEmailAsUsername": false,
@@ -90,7 +91,8 @@
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "default.acr.values": "2"
+        "default.acr.values": "2",
+        "post.logout.redirect.uris": "+"
       },
       "protocolMappers": [
         {
@@ -173,16 +175,18 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "redirectUris": [
-        "http://localhost:8100/*",
-        "capacitor://localhost/*"
+        "http://localhost:8100/connexion/retour",
+        "com.smartfootball.academy://oidc/retour"
       ],
       "webOrigins": [
         "http://localhost:8100",
-        "capacitor://localhost"
+        "capacitor://localhost",
+        "https://localhost"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "default.acr.values": "2"
+        "default.acr.values": "2",
+        "post.logout.redirect.uris": "http://localhost:8100/connexion##com.smartfootball.academy://oidc/retour"
       },
       "protocolMappers": [
         {

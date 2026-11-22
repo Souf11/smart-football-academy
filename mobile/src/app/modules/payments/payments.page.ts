@@ -1,106 +1,153 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
 import { IonBackButton, IonButtons, IonContent, IonHeader, IonTitle, IonToolbar } from '@ionic/angular/standalone';
+import { firstValueFrom, tap } from 'rxjs';
+import { apiError } from '../../core/api/api';
+import { RequestState } from '../../core/api/request-state';
+import { dateKey, dateLabel } from '../../core/date';
+import { PaymentEntry, PaymentSummary } from '../../core/models/payment.model';
+import { Player } from '../../core/models/player.model';
+import { AuthService } from '../../core/services/auth.service';
 import { PaymentService } from '../../core/services/payment.service';
-import { PaymentStatus } from '../../core/models/payment.model';
+import { PlayerService } from '../../core/services/player.service';
+import { RequestStatusComponent } from '../../shared/ui/request-status/request-status.component';
 
-type Filter = 'toutes' | PaymentStatus;
-
-const FILTERS: { key: Filter; label: string }[] = [
-  { key: 'toutes', label: 'Toutes' },
-  { key: 'payee', label: 'Payées' },
-  { key: 'en_attente', label: 'En attente' },
-  { key: 'en_retard', label: 'En retard' },
-];
-
-const STATUS_META: Record<PaymentStatus, { label: string; tone: string }> = {
-  payee: { label: 'Payée', tone: 'bg-pitch-50 text-pitch-700' },
-  en_attente: { label: 'En attente', tone: 'bg-amber-50 text-amber-700' },
-  en_retard: { label: 'En retard', tone: 'bg-rose-50 text-rose-600' },
-};
+const FILTERS = { all: 'Toutes', PAID: 'Payées', PENDING: 'En attente', OVERDUE: 'En retard', CANCELLED: 'Annulées' };
+type Filter = keyof typeof FILTERS;
 
 @Component({
   selector: 'sfa-payments',
   standalone: true,
-  imports: [CommonModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonContent],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonContent, RequestStatusComponent],
   template: `
     <ion-header class="ion-no-border">
       <ion-toolbar color="light">
-        <ion-buttons slot="start">
-          <ion-back-button defaultHref="/tabs/plus" text=""></ion-back-button>
-        </ion-buttons>
-        <ion-title class="font-display text-xl font-bold uppercase">Paiements</ion-title>
+        <ion-buttons slot="start"><ion-back-button defaultHref="/tabs/plus" text="" /></ion-buttons>
+        <ion-title>Paiements</ion-title>
       </ion-toolbar>
     </ion-header>
-
-    <ion-content [fullscreen]="true">
-      <div class="flex flex-col gap-3 px-4 py-4">
-        <div class="grid grid-cols-3 gap-2.5">
-          <div class="card p-3">
-            <p class="text-[11px] text-night-900/55">Encaissé</p>
-            <p class="mt-1 font-display text-lg font-bold text-night-900">{{ paymentService.summary().collected | number }}</p>
-          </div>
-          <div class="card p-3">
-            <p class="text-[11px] text-night-900/55">En attente</p>
-            <p class="mt-1 font-display text-lg font-bold text-night-900">{{ paymentService.summary().pending | number }}</p>
-          </div>
-          <div class="rounded-2xl bg-amber-50 p-3 shadow-sm">
-            <p class="text-[11px] text-amber-700/80">En retard</p>
-            <p class="mt-1 font-display text-lg font-bold text-amber-700">{{ paymentService.summary().overdue | number }}</p>
-          </div>
-        </div>
-
-        <div class="flex gap-2 overflow-x-auto pb-1">
-          @for (f of filters; track f.key) {
-            <button
-              type="button"
-              (click)="filter.set(f.key)"
-              class="shrink-0 rounded-full border px-4 py-1.5 text-sm font-semibold transition"
-              [class]="filter() === f.key ? 'border-night-900 bg-night-900 text-white' : 'border-night-900/12 text-night-900/60'"
-            >
-              {{ f.label }}
-            </button>
-          }
-        </div>
-
-        <div class="card p-0">
-          <div class="flex flex-col divide-y divide-night-900/6">
-            @for (p of filteredPayments(); track p.id) {
-              <div class="flex items-center justify-between gap-3 px-4 py-3.5">
-                <div class="min-w-0 flex-1">
-                  <p class="truncate font-semibold text-night-900">{{ p.playerName }}</p>
-                  <p class="text-xs text-night-900/45">{{ p.planLabel }} · {{ p.dueDateLabel }}</p>
-                </div>
-                <div class="shrink-0 text-right">
-                  <p class="font-semibold text-night-900">{{ p.amount | number }} MAD</p>
-                  <span class="mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold" [class]="statusMeta[p.status].tone">
-                    {{ statusMeta[p.status].label }}
-                  </span>
-                </div>
-              </div>
-            } @empty {
-              <p class="px-4 py-10 text-center text-sm text-night-900/40">Aucun paiement pour ce filtre.</p>
+    <ion-content>
+      <main class="grid gap-4 px-4 py-4">
+        @if (!available()) {
+          <p class="text-sm">Votre rôle ne donne pas accès aux cotisations.</p>
+        } @else {
+          <sfa-request-status [loading]="players.loading()" [error]="players.error()" (retry)="ionViewWillEnter()" />
+          @if (players.value(); as options) {
+            @if (options.length || admin()) {
+              <label class="grid gap-1 text-sm font-semibold">
+                Joueur
+                <select class="input-field" [value]="selected() ?? ''" (change)="select($any($event.target).value)">
+                  @if (admin()) { <option value="" [selected]="!selected()">Tous les joueurs</option> }
+                  @for (player of options; track player.id) {
+                    <option [value]="player.id" [selected]="selected() === player.id">{{ player.firstName }} {{ player.lastName }}</option>
+                  }
+                </select>
+              </label>
+            } @else {
+              <p class="text-sm">Aucun joueur rattaché à votre compte.</p>
             }
-          </div>
-        </div>
-
-        <p class="pb-6 text-sm text-night-900/50">
-          Les relances automatiques partent par e-mail, SMS ou WhatsApp selon les préférences du parent.
-        </p>
-      </div>
+          }
+          <sfa-request-status [loading]="ledger.loading()" [error]="ledger.error()" (retry)="select(selected())" />
+          @if (ledger.value(); as data) {
+            <div class="card grid grid-cols-3 gap-3 text-sm">
+              <div>Encaissé <strong class="block">{{ money(data.summary.collected, data.summary.currency) }}</strong></div>
+              <div>En attente <strong class="block">{{ money(data.summary.pending, data.summary.currency) }}</strong></div>
+              <div>En retard <strong class="block">{{ money(data.summary.overdue, data.summary.currency) }}</strong></div>
+            </div>
+            <label class="grid gap-1 text-sm font-semibold">
+              Statut
+              <select class="input-field" [value]="filter()" (change)="filter.set($any($event.target).value)">
+                @for (option of filterOptions; track option) { <option [value]="option">{{ filters[option] }}</option> }
+              </select>
+            </label>
+            @if (error(); as message) { <p class="text-sm text-red-700" role="alert">{{ message }}</p> }
+            <ul class="card divide-y divide-night-900/10">
+              @for (entry of filtered(); track entry.id) {
+                <li class="grid gap-2 py-3">
+                  <div class="flex justify-between gap-3">
+                    <div>
+                      <p class="font-semibold">{{ entry.planLabel }}</p>
+                      <p class="text-sm">{{ playerNames().get(entry.playerId) }}</p>
+                      <p class="text-sm">{{ dueDate(entry.dueDate) }} · {{ statusLabel(entry) }}</p>
+                    </div>
+                    <p class="shrink-0 text-sm font-semibold">{{ money(entry.amount, entry.currency) }}</p>
+                  </div>
+                  @if (entry.status === 'PAID') {
+                    <button type="button" class="justify-self-start text-sm font-semibold text-pitch" [disabled]="downloading()" (click)="download(entry)">Télécharger le reçu</button>
+                  }
+                </li>
+              } @empty { <li class="py-3 text-sm">Aucune cotisation pour ce filtre.</li> }
+            </ul>
+          }
+        }
+      </main>
     </ion-content>
   `,
 })
 export class PaymentsPage {
-  readonly paymentService = inject(PaymentService);
+  private readonly service = inject(PaymentService);
+  private readonly playerService = inject(PlayerService);
+  private readonly auth = inject(AuthService);
+  readonly admin = computed(() => this.auth.hasRole('admin'));
+  readonly available = computed(() => this.auth.hasRole('admin', 'parent', 'player'));
+  readonly players = new RequestState<Player[]>();
+  readonly ledger = new RequestState<{ entries: PaymentEntry[]; summary: PaymentSummary }>();
+  readonly selected = signal<string | null>(null);
+  readonly error = signal<string | null>(null);
+  readonly downloading = signal(false);
+  readonly filter = signal<Filter>('all');
   readonly filters = FILTERS;
-  readonly statusMeta = STATUS_META;
-  readonly filter = signal<Filter>('toutes');
+  readonly filterOptions = Object.keys(FILTERS) as Filter[];
+  readonly playerNames = computed(() => new Map((this.players.value() ?? []).map((player) => [player.id, `${player.firstName} ${player.lastName}`])));
+  readonly filtered = computed(() => (this.ledger.value()?.entries ?? []).filter((entry) => this.filter() === 'all' || this.filter() === this.statusOf(entry)));
 
-  readonly filteredPayments = computed(() => {
-    const filter = this.filter();
-    const all = this.paymentService.payments();
-    return filter === 'toutes' ? all : all.filter((p) => p.status === filter);
-  });
+  ionViewWillEnter(): void {
+    if (!this.available()) return;
+    this.ledger.reset();
+    const players = this.admin() ? this.playerService.list() : this.playerService.listAssigned();
+    this.players.load(players.pipe(tap((players) => {
+      const selected = players.some((player) => player.id === this.selected()) ? this.selected() : null;
+      this.select(selected ?? (this.admin() ? null : players[0]?.id ?? null));
+    })));
+  }
+
+  select(id: string | null): void {
+    this.selected.set(id || null);
+    if (id || this.admin()) this.ledger.load(this.service.ledger(id || null));
+    else this.ledger.reset();
+  }
+
+  money(amount: number, currency: string): string {
+    return new Intl.NumberFormat('fr-FR', { style: 'currency', currency }).format(amount);
+  }
+
+  dueDate(date: string): string {
+    return dateLabel(date + 'T12:00:00');
+  }
+
+  statusLabel(entry: PaymentEntry): string {
+    return { PAID: 'Payée', PENDING: 'En attente', OVERDUE: 'En retard', CANCELLED: 'Annulée' }[this.statusOf(entry)];
+  }
+
+  async download(entry: PaymentEntry): Promise<void> {
+    if (this.downloading()) return;
+    this.error.set(null);
+    this.downloading.set(true);
+    try {
+      const blob = await firstValueFrom(this.service.receipt(entry.id));
+      const url = URL.createObjectURL(blob);
+      const download = document.createElement('a');
+      download.href = url;
+      download.download = `recu-${entry.id}.pdf`;
+      download.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch (error) {
+      this.error.set(apiError(error));
+    } finally {
+      this.downloading.set(false);
+    }
+  }
+
+  private statusOf(entry: PaymentEntry): Exclude<Filter, 'all'> {
+    return entry.status === 'PENDING' && entry.dueDate < dateKey(new Date()) ? 'OVERDUE' : entry.status;
+  }
 }

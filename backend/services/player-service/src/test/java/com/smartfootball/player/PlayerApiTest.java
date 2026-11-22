@@ -90,6 +90,18 @@ class PlayerApiTest {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.teamId").isEmpty()).andReturn().getResponse().getContentAsString());
         mvc.perform(get("/api/v1/players/" + preregistration.path("id").asText()).with(as("PARENT"))).andExpect(status().isOk());
         mvc.perform(get("/api/v1/players/" + preregistration.path("id").asText()).with(as("PLAYER"))).andExpect(status().isForbidden());
+        UUID unrelated = UUID.fromString(create().path("id").asText());
+        mvc.perform(get("/api/v1/players/mine").with(as("PARENT"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(preregistration.path("id").asText()));
+        mvc.perform(get("/api/v1/players/mine").with(as("PLAYER"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get("/api/v1/players/mine").with(as("PLAYER", List.of(), List.of(unrelated)))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1)).andExpect(jsonPath("$.content[0].id").value(unrelated.toString()));
+        mvc.perform(get("/api/v1/players").with(as("PARENT"))).andExpect(status().isForbidden());
+        academy = UUID.randomUUID();
+        mvc.perform(get("/api/v1/players/mine").with(as("PARENT", List.of(), List.of(unrelated)))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
     }
     @Test void recordsProgressionAndValidatesEvaluationAgainstConfiguredRubric() throws Exception {
         UUID player = UUID.fromString(create().path("id").asText());

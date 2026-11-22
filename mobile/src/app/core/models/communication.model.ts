@@ -1,26 +1,19 @@
-export type AnnouncementChannel = 'push' | 'email' | 'sms' | 'whatsapp';
+export const CHANNEL_LABELS = {
+  IN_APP: 'Dans l’application', EMAIL: 'E-mail', PUSH: 'Push', SMS: 'SMS', WHATSAPP: 'WhatsApp',
+};
+export type AnnouncementChannel = keyof typeof CHANNEL_LABELS;
 
 export interface Announcement {
   id: string;
   title: string;
   body: string;
-  audienceLabel: string;
-  channels: AnnouncementChannel[];
-  sentAtLabel: string;
+  createdAt: string;
 }
 
 export interface InboxMessage {
   id: string;
-  authorInitials: string;
-  authorName: string;
-  preview: string;
-  receivedAtLabel: string;
-  unread: boolean;
-}
-
-export interface NewAnnouncementDraft {
-  audience: string;
-  channels: Record<AnnouncementChannel, boolean>;
-  subject: string;
-  message: string;
+  title: string;
+  body: string;
+  receivedAt: string;
+  readAt: string | null;
 }

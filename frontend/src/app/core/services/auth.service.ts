@@ -1,180 +1,140 @@
-import { Injectable, computed, signal } from '@angular/core';
-import { Observable, from, of, throwError } from 'rxjs';
-import { delay, map, switchMap, tap } from 'rxjs/operators';
-import { AuthenticatedUser, LoginCredentials, SignupPayload, UserRole } from '../models/user.model';
+import { HttpBackend, HttpClient, HttpHeaders } from '@angular/common/http';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import Keycloak from 'keycloak-js';
+import { firstValueFrom, timeout } from 'rxjs';
+import { AuthenticatedUser, UserRole } from '../models/user.model';
 
-interface StoredAccount extends AuthenticatedUser {
-  passwordHash: string;
+interface AuthConfig {
+  issuer: string;
+  webClientId: string;
+  staffAcr: string;
 }
 
-const STORAGE_KEY = 'sfa.auth.session';
-const ACCOUNTS_KEY = 'sfa.auth.accounts';
-
-// No backend exists yet: accounts are seeded client-side for the prototype, so only
-// the SHA-256 digest is kept in source/storage, never the plaintext password.
-async function sha256Hex(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-  return Array.from(new Uint8Array(digest))
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
+export function internalPath(path: string | null, fallback = '/tableau-de-bord'): string {
+  return path?.startsWith('/') && !path.startsWith('//') && !path.includes('\\') ? path : fallback;
 }
-
-const SEED_ACCOUNTS: StoredAccount[] = [
-  {
-    id: 'usr-karim',
-    firstName: 'Karim',
-    lastName: 'B.',
-    email: 'karim@exemple.ma',
-    phone: '+212612345678',
-    role: 'coach',
-    teamIds: ['u15'],
-    requiresTwoFactor: true,
-    passwordHash: 'a13a64abe7e1f9a8668cf47073eb74d0d095ae93fc413e089cb780ee68a3f469',
-  },
-  {
-    id: 'usr-direction',
-    firstName: 'Salma',
-    lastName: 'Admin',
-    email: 'direction@exemple.ma',
-    phone: '+212600000000',
-    role: 'admin',
-    teamIds: ['u9', 'u11', 'u13', 'u15', 'u17', 'u19'],
-    requiresTwoFactor: true,
-    passwordHash: 'a13a64abe7e1f9a8668cf47073eb74d0d095ae93fc413e089cb780ee68a3f469',
-  },
-];
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly _currentUser = signal<AuthenticatedUser | null>(this.restoreSession());
-  private readonly _pendingUser = signal<AuthenticatedUser | null>(null);
+  private readonly http = new HttpClient(inject(HttpBackend));
+  private readonly router = inject(Router);
+  private readonly user = signal<AuthenticatedUser | null>(null);
+  private readonly startupError = signal<string | null>(null);
+  private startup?: Promise<void>;
+  private client?: Keycloak;
+  private staffAcr = '2';
 
-  readonly currentUser = this._currentUser.asReadonly();
-  readonly isAuthenticated = computed(() => this._currentUser() !== null);
-  readonly pendingTwoFactorUser = this._pendingUser.asReadonly();
+  readonly currentUser = this.user.asReadonly();
+  readonly error = this.startupError.asReadonly();
+  readonly isAuthenticated = computed(() => this.user()?.accessReady === true);
 
-  private get accounts(): StoredAccount[] {
-    const raw = localStorage.getItem(ACCOUNTS_KEY);
-    if (!raw) {
-      localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(SEED_ACCOUNTS));
-      return [...SEED_ACCOUNTS];
-    }
+  hasAnyRole(...roles: UserRole[]): boolean {
+    return roles.some((role) => this.user()?.roles.includes(role));
+  }
+
+  initialize(): Promise<void> {
+    return this.startup ??= this.connect().catch(() => {
+      this.startupError.set('Le service de connexion est indisponible. Réessayez dans un instant.');
+    });
+  }
+
+  private async connect(): Promise<void> {
     try {
-      return JSON.parse(raw) as StoredAccount[];
+      localStorage.removeItem('sfa.auth.accounts');
+      localStorage.removeItem('sfa.auth.session');
+      sessionStorage.removeItem('sfa.auth.session');
     } catch {
-      return [...SEED_ACCOUNTS];
+      // The provider also supports browser configurations with restricted storage.
     }
+    const config = await firstValueFrom(this.http.get<AuthConfig>('/api/v1/auth/config').pipe(timeout(10000)));
+    const issuer = new URL(config.issuer);
+    const marker = issuer.pathname.lastIndexOf('/realms/');
+    if (marker < 0) throw new Error('Émetteur OpenID Connect invalide.');
+    const realm = decodeURIComponent(issuer.pathname.slice(marker + '/realms/'.length).replace(/\/$/, ''));
+    const url = issuer.origin + issuer.pathname.slice(0, marker);
+    this.staffAcr = config.staffAcr;
+    const client = new Keycloak({ url, realm, clientId: config.webClientId });
+    const signedIn = await client.init({
+      onLoad: 'check-sso',
+      flow: 'standard',
+      pkceMethod: 'S256',
+      checkLoginIframe: false,
+    });
+    this.client = client;
+    if (signedIn) await this.loadUser();
   }
 
-  private persistAccounts(accounts: StoredAccount[]): void {
-    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
-  }
-
-  login(credentials: LoginCredentials): Observable<{ requiresTwoFactor: boolean }> {
-    const identifier = credentials.identifier.trim().toLowerCase();
-    const account = this.accounts.find((a) =>
-      credentials.channel === 'email'
-        ? a.email.toLowerCase() === identifier
-        : a.phone?.replace(/\s+/g, '') === credentials.identifier.replace(/\s+/g, '')
-    );
-
-    if (!account) {
-      return throwError(() => new Error('Adresse e-mail/téléphone ou mot de passe incorrect.')).pipe(delay(500));
+  private async readyClient(): Promise<Keycloak> {
+    await this.initialize();
+    if (this.startupError()) {
+      this.startup = undefined;
+      this.startupError.set(null);
+      await this.initialize();
     }
-
-    return from(sha256Hex(credentials.password)).pipe(
-      delay(650),
-      switchMap((passwordHash) => {
-        if (passwordHash !== account.passwordHash) {
-          return throwError(() => new Error('Adresse e-mail/téléphone ou mot de passe incorrect.'));
-        }
-        if (account.requiresTwoFactor) {
-          this._pendingUser.set(this.stripPassword(account));
-        } else {
-          this.completeSession(this.stripPassword(account), credentials.rememberMe);
-        }
-        return of({ requiresTwoFactor: account.requiresTwoFactor });
-      })
-    );
-  }
-
-  verifyTwoFactor(code: string, rememberMe = true): Observable<AuthenticatedUser> {
-    const pending = this._pendingUser();
-    if (!pending) {
-      return throwError(() => new Error('Session de vérification expirée, reconnectez-vous.'));
+    if (!this.client || this.startupError()) {
+      throw new Error(this.startupError() ?? 'Impossible d’ouvrir le service de connexion.');
     }
-    if (!/^\d{6}$/.test(code)) {
-      return throwError(() => new Error('Le code doit contenir 6 chiffres.')).pipe(delay(400));
-    }
-    return of(pending).pipe(
-      delay(600),
-      tap((user) => {
-        this._pendingUser.set(null);
-        this.completeSession(user, rememberMe);
-      })
-    );
+    return this.client;
   }
 
-  signup(payload: SignupPayload): Observable<AuthenticatedUser> {
-    const accounts = this.accounts;
-    if (accounts.some((a) => a.email.toLowerCase() === payload.email.toLowerCase())) {
-      return throwError(() => new Error('Un compte existe déjà avec cette adresse e-mail.')).pipe(delay(400));
-    }
-    const role: UserRole = payload.profile === 'parent' ? 'parent' : 'player';
-
-    return from(sha256Hex(payload.password)).pipe(
-      delay(700),
-      map(
-        (passwordHash): StoredAccount => ({
-          id: `usr-${Date.now()}`,
-          firstName: payload.firstName,
-          lastName: payload.lastName,
-          email: payload.email,
-          phone: payload.phone,
-          role,
-          teamIds: [],
-          requiresTwoFactor: false,
-          passwordHash,
-        })
-      ),
-      tap((newAccount) => this.persistAccounts([...accounts, newAccount])),
-      map((newAccount) => this.stripPassword(newAccount))
-    );
+  async login(returnPath: string | null, prompt?: 'login'): Promise<void> {
+    const client = await this.readyClient();
+    await client.login({
+      redirectUri: this.returnUrl(returnPath),
+      ...(prompt ? { prompt } : {}),
+      ...(this.user()?.requiresTwoFactor ? { acrValues: this.staffAcr } : {}),
+      locale: 'fr',
+    });
   }
 
-  requestPasswordReset(email: string): Observable<void> {
-    return of(void 0).pipe(delay(700));
+  async register(returnPath: string | null): Promise<void> {
+    const client = await this.readyClient();
+    await client.register({ redirectUri: this.returnUrl(returnPath), locale: 'fr' });
   }
 
-  logout(): void {
-    this._currentUser.set(null);
-    this._pendingUser.set(null);
-    localStorage.removeItem(STORAGE_KEY);
-    sessionStorage.removeItem(STORAGE_KEY);
+  private returnUrl(path: string | null): string {
+    const target = new URL('/connexion', window.location.origin);
+    target.searchParams.set('returnUrl', internalPath(path));
+    return target.toString();
   }
 
-  private completeSession(user: AuthenticatedUser, rememberMe: boolean): void {
-    this._currentUser.set(user);
-    const payload = JSON.stringify(user);
-    if (rememberMe) {
-      localStorage.setItem(STORAGE_KEY, payload);
-    } else {
-      sessionStorage.setItem(STORAGE_KEY, payload);
-    }
-  }
-
-  private restoreSession(): AuthenticatedUser | null {
-    const raw = localStorage.getItem(STORAGE_KEY) ?? sessionStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
+  async accessToken(): Promise<string | undefined> {
+    const client = this.client;
+    if (!client?.token) return undefined;
     try {
-      return JSON.parse(raw) as AuthenticatedUser;
+      await client.updateToken(30);
+      return client.token;
     } catch {
-      return null;
+      this.expireSession();
+      return undefined;
     }
   }
 
-  private stripPassword(account: StoredAccount): AuthenticatedUser {
-    const { passwordHash: _passwordHash, ...rest } = account;
-    return rest;
+  private async loadUser(): Promise<AuthenticatedUser> {
+    const profile = await firstValueFrom(this.http.get<AuthenticatedUser>('/api/v1/auth/me', {
+      headers: new HttpHeaders({ Authorization: `Bearer ${this.client?.token}` }),
+    }).pipe(timeout(10000)));
+    this.user.set(profile);
+    return profile;
+  }
+
+  expireSession(): void {
+    if (!this.user()) return;
+    this.user.set(null);
+    this.client?.clearToken();
+    void this.router.navigate(['/connexion'], {
+      queryParams: { returnUrl: this.router.url, session: 'expired' },
+    });
+  }
+
+  async logout(returnPath?: string): Promise<void> {
+    const redirectUri = returnPath ? this.returnUrl(returnPath) : new URL('/connexion', window.location.origin).toString();
+    this.user.set(null);
+    if (!this.client?.idToken) {
+      window.location.replace(redirectUri);
+      return;
+    }
+    await this.client.logout({ redirectUri });
   }
 }

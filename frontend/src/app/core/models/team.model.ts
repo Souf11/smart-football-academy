@@ -1,10 +1,28 @@
-export interface Team {
-  id: string;
-  category: string;
+export interface TeamInput {
+  branchId: string;
+  coachId: string | null;
   name: string;
-  coachName: string;
+  category: string;
+  season: string;
+  version?: number;
+}
+
+export interface Team extends TeamInput {
+  id: string;
+  version: number;
   isOwn: boolean;
-  playerCount: number;
-  nextSessionLabel: string;
-  nextSessionIsMatch: boolean;
+}
+
+export interface Branch {
+  id: string;
+  name: string;
+  city: string;
+  address: string;
+}
+
+export interface Coach {
+  id: string;
+  branchId: string;
+  firstName: string;
+  lastName: string;
 }

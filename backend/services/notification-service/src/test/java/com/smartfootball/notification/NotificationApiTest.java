@@ -25,6 +25,7 @@ class NotificationApiTest {
     @MockBean JwtDecoder decoder;
     @MockBean JavaMailSender mail;
     @Autowired NotificationService service;
+    @Autowired NotificationContactRepository contacts;
     @Autowired DeliveryProcessor deliveryProcessor;
     private final UUID tenant=UUID.randomUUID();
     private final UUID team=UUID.randomUUID();
@@ -83,6 +84,18 @@ class NotificationApiTest {
         announce(UUID.randomUUID(),Set.of("IN_APP"));
         mvc.perform(get("/api/v1/notifications/unread").with(parent())).andExpect(jsonPath("$.unread").value(0));
         mvc.perform(get("/api/v1/notifications").with(parent())).andExpect(jsonPath("$.totalElements").value(0));
+    }
+    @Test void preservesDeviceRegistrationWhenAnotherClientUpdatesPreferences() throws Exception {
+        mvc.perform(put("/api/v1/notifications/preferences").with(parent()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"inApp\":true,\"push\":true,\"pushToken\":\"device-token\"}")).andExpect(status().isOk());
+        register(parent());
+        com.smartfootball.common.tenant.TenantContext.runAs(tenant, () ->
+                org.assertj.core.api.Assertions.assertThat(contacts.findBySubject("parent").orElseThrow().pushToken).isEqualTo("device-token"));
+
+        mvc.perform(put("/api/v1/notifications/preferences").with(parent()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"inApp\":true,\"push\":false}")).andExpect(status().isOk());
+        com.smartfootball.common.tenant.TenantContext.runAs(tenant, () ->
+                org.assertj.core.api.Assertions.assertThat(contacts.findBySubject("parent").orElseThrow().pushToken).isNull());
     }
     @Test void processesEmailAndDomainRemindersDurablyAndIdempotently() throws Exception {
         register(parent()); UUID operation=UUID.randomUUID();

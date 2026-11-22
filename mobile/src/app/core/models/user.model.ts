@@ -1,28 +1,19 @@
-export type UserRole = 'admin' | 'coach' | 'parent' | 'player';
+export type UserRole = 'super_admin' | 'admin' | 'technical_director' | 'coach' | 'medical' | 'analyst' | 'parent' | 'player' | 'scout';
 
 export interface AuthenticatedUser {
   id: string;
   firstName: string;
   lastName: string;
-  email: string;
-  phone?: string;
-  role: UserRole;
+  email: string | null;
+  phone: string | null;
+  role: UserRole | null;
+  roles: UserRole[];
   teamIds: string[];
+  playerIds: string[];
+  academyId: string | null;
   requiresTwoFactor: boolean;
-}
-
-export interface LoginCredentials {
-  identifier: string;
-  channel: 'email' | 'phone';
-  password: string;
-  rememberMe: boolean;
-}
-
-export interface SignupPayload {
-  profile: 'parent' | 'player';
-  firstName: string;
-  lastName: string;
-  email: string;
-  phone: string;
-  password: string;
+  staffMfaRequired: boolean;
+  mfaVerified: boolean;
+  requiresAcademyAssignment: boolean;
+  accessReady: boolean;
 }

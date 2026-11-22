@@ -1,59 +1,51 @@
-import { Injectable, computed, signal } from '@angular/core';
-import { Observable, of } from 'rxjs';
-import { delay } from 'rxjs/operators';
-import { ConnectedDevice, NotificationSettings, ProfileSettings, SecuritySettings, StaffMember } from '../models/settings.model';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { catchError, map, of, throwError } from 'rxjs';
+import { Api } from '../api/api';
+import { NotificationSettings, ProfileSettings, SeasonSettings } from '../models/settings.model';
 
-const PROFILE: ProfileSettings = {
-  firstName: 'Karim',
-  lastName: 'B.',
-  email: 'karim@exemple.ma',
-  phone: '+212 6 12 34 56 78',
-  language: 'Français',
-};
+interface PreferencesResponse {
+  inApp: boolean;
+  emailEnabled: boolean;
+  push: boolean;
+  sms: boolean;
+  whatsapp: boolean;
+}
 
-const DEVICES: ConnectedDevice[] = [{ id: 'd1', label: 'Ordinateur', location: 'Casablanca', current: true }];
+const DEFAULT_PREFERENCES: NotificationSettings = { inApp: true, email: true, push: false, sms: false, whatsapp: false };
 
-const STAFF: StaffMember[] = [
-  { id: 's1', name: 'Karim B.', role: 'Coach', teams: 'U15', twoFactorEnabled: true },
-  { id: 's2', name: 'Nadia L.', role: 'Coach', teams: 'U9', twoFactorEnabled: true },
-  { id: 's3', name: 'Samir H.', role: 'Coach', teams: 'U11', twoFactorEnabled: true },
-  { id: 's4', name: 'Direction', role: 'Administrateur', teams: "Toute l'académie", twoFactorEnabled: true },
-];
+function preferencesOf(response: PreferencesResponse): NotificationSettings {
+  return { inApp: response.inApp, email: response.emailEnabled, push: response.push, sms: response.sms, whatsapp: response.whatsapp };
+}
 
 @Injectable({ providedIn: 'root' })
 export class SettingsService {
-  private readonly _profile = signal<ProfileSettings>(PROFILE);
-  private readonly _security = signal<SecuritySettings>({
-    twoFactorEnabled: true,
-    passwordUpdatedLabel: 'il y a 3 mois',
-    devices: DEVICES,
-  });
-  private readonly _notifications = signal<NotificationSettings>({ push: true, email: true, sms: false, whatsapp: false });
-  private readonly _staff = signal<StaffMember[]>(STAFF);
-  private readonly _activeSeason = signal('2026/27');
+  private readonly api = inject(Api);
 
-  readonly profile = this._profile.asReadonly();
-  readonly security = this._security.asReadonly();
-  readonly notifications = this._notifications.asReadonly();
-  readonly staff = this._staff.asReadonly();
-  readonly activeSeason = this._activeSeason.asReadonly();
-
-  readonly fullName = computed(() => `${this._profile().firstName} ${this._profile().lastName}`);
-
-  saveProfile(patch: Partial<ProfileSettings>): Observable<ProfileSettings> {
-    this._profile.update((p) => ({ ...p, ...patch }));
-    return of(this._profile()).pipe(delay(400));
+  profile() {
+    return this.api.get<ProfileSettings>('/settings/profile');
   }
 
-  toggleTwoFactor(): void {
-    this._security.update((s) => ({ ...s, twoFactorEnabled: !s.twoFactorEnabled }));
+  saveProfile(profile: ProfileSettings) {
+    const { firstName, lastName, language, version } = profile;
+    return this.api.put<ProfileSettings>('/settings/profile', { firstName, lastName, language, version });
   }
 
-  toggleNotification(channel: keyof NotificationSettings): void {
-    this._notifications.update((n) => ({ ...n, [channel]: !n[channel] }));
+  preferences(register = false) {
+    return this.api.get<PreferencesResponse>('/notifications/preferences').pipe(
+      map(preferencesOf),
+      catchError((error) => {
+        if (!(error instanceof HttpErrorResponse) || error.status !== 404) return throwError(() => error);
+        return register ? this.savePreferences(DEFAULT_PREFERENCES) : of({ ...DEFAULT_PREFERENCES });
+      }),
+    );
   }
 
-  disconnectOtherDevices(): void {
-    this._security.update((s) => ({ ...s, devices: s.devices.filter((d) => d.current) }));
+  savePreferences(preferences: NotificationSettings, pushToken?: string) {
+    return this.api.put<PreferencesResponse>('/notifications/preferences', { ...preferences, pushToken }).pipe(map(preferencesOf));
+  }
+
+  seasons() {
+    return this.api.list<SeasonSettings>('/seasons');
   }
 }

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { IonContent, IonHeader, IonIcon, IonTitle, IonToolbar } from '@ionic/angular/standalone';
 import { AuthService } from '../../core/services/auth.service';
 import { AvatarComponent } from '../../shared/ui/avatar/avatar.component';
@@ -43,7 +43,7 @@ const ENTRIES: MenuEntry[] = [
         </div>
 
         <div class="card divide-y divide-night-900/6 p-0">
-          @for (entry of entries; track entry.path) {
+          @for (entry of entries(); track entry.path) {
             <a [routerLink]="entry.path" class="flex items-center gap-3 px-4 py-3.5 first:rounded-t-2xl last:rounded-b-2xl active:bg-mist">
               <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pitch-50 text-pitch">
                 <ion-icon [name]="entry.icon" class="text-lg" />
@@ -67,9 +67,12 @@ const ENTRIES: MenuEntry[] = [
 })
 export class MorePage {
   private readonly auth = inject(AuthService);
-  private readonly router = inject(Router);
 
-  readonly entries = ENTRIES;
+  readonly entries = computed(() => ENTRIES.filter((entry) => {
+    if (entry.path === '/paiements') return this.auth.hasRole('admin', 'parent', 'player');
+    if (entry.path === '/analyse-video') return this.auth.hasRole('admin', 'technical_director', 'coach', 'medical', 'analyst', 'parent', 'player');
+    return true;
+  }));
 
   readonly fullName = computed(() => {
     const user = this.auth.currentUser();
@@ -81,11 +84,14 @@ export class MorePage {
   });
   readonly roleLabel = computed(() => {
     const role = this.auth.currentUser()?.role;
-    return role === 'admin' ? 'Administrateur' : role === 'coach' ? 'Coach' : role === 'parent' ? 'Parent' : 'Joueur';
+    const labels = {
+      super_admin: 'Super administrateur', admin: 'Administrateur', technical_director: 'Direction technique',
+      coach: 'Coach', medical: 'Personnel médical', analyst: 'Analyste', parent: 'Parent', player: 'Joueur', scout: 'Recruteur',
+    };
+    return role ? labels[role] : '';
   });
 
   logout(): void {
-    this.auth.logout();
-    this.router.navigate(['/connexion']);
+    void this.auth.logout();
   }
 }

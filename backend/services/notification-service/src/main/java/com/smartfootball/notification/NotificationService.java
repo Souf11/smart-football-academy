@@ -35,7 +35,8 @@ class NotificationService {
         c.teamIds=uuidClaims(jwt,"team_ids"); c.playerIds=uuidClaims(jwt,"player_ids");
         String own=jwt.getClaimAsString("player_id"); if(own!=null) c.playerIds.add(UUID.fromString(own));
         c.inAppEnabled=preferences.inApp(); c.emailEnabled=preferences.email(); c.pushEnabled=preferences.push(); c.smsEnabled=preferences.sms(); c.whatsappEnabled=preferences.whatsapp();
-        c.pushToken=preferences.pushToken();
+        if (!preferences.push()) c.pushToken = null;
+        else if (preferences.pushToken() != null && !preferences.pushToken().isBlank()) c.pushToken = preferences.pushToken();
         contacts.saveAndFlush(c);
         for(NotificationDelivery pending:deliveries.findByRecipientSubjectAndStatusIn(c.subject,Set.of(DeliveryStatus.PENDING,DeliveryStatus.RETRY))) {
             if(!c.enabled(pending.channel)) { pending.status=DeliveryStatus.SKIPPED; pending.failureReason="Disabled by recipient preferences"; }

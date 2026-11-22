@@ -1,42 +1,35 @@
-export type ConvocationStatus = 'confirmed' | 'pending' | 'unavailable';
-export type MatchResultStatus = 'win' | 'draw' | 'loss';
+import { ScheduleStatus } from './training.model';
 
-export interface UpcomingMatch {
+export interface Match {
   id: string;
+  teamId: string;
   competition: string;
   homeTeam: string;
   awayTeam: string;
-  dateLabel: string;
-  shortDateLabel: string;
   venue: string;
-  isHome: boolean;
+  home: boolean;
+  startsAt: string;
+  status: ScheduleStatus;
   convocationPublished: boolean;
-  convokedCount: number;
-  noResponseCount: number;
+  scoreHome: number | null;
+  scoreAway: number | null;
+  formation: string | null;
 }
 
-export interface ConvocationEntry {
+export const CONVOCATION_LABELS = {
+  PENDING: 'En attente', CONFIRMED: 'Confirmé', UNAVAILABLE: 'Indisponible',
+};
+export type ConvocationStatus = keyof typeof CONVOCATION_LABELS;
+
+export interface Convocation {
   playerId: string;
-  playerName: string;
-  initials: string;
-  position: string;
   status: ConvocationStatus;
 }
 
 export interface LineupSlot {
   jerseyNumber: number;
-  x: number; // percentage 0-100 across pitch width
-  y: number; // percentage 0-100 across pitch height
+  x: number;
+  y: number;
   isGoalkeeper?: boolean;
   isCaptain?: boolean;
-}
-
-export interface MatchResult {
-  id: string;
-  dateLabel: string;
-  home: string;
-  away: string;
-  scoreHome: number;
-  scoreAway: number;
-  outcome: MatchResultStatus;
 }

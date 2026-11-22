@@ -1,32 +1,23 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard, twoFactorGuard } from './core/guards/auth.guard';
+import { authGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'tabs/accueil' },
   {
+    path: 'connexion/retour',
+    loadComponent: () => import('./modules/auth/callback/callback.page').then((m) => m.CallbackPage),
+  },
+  {
     path: 'connexion',
-    canActivate: [guestGuard],
     loadComponent: () => import('./modules/auth/login/login.page').then((m) => m.LoginPage),
   },
-  {
-    path: 'inscription',
-    canActivate: [guestGuard],
-    loadComponent: () => import('./modules/auth/signup/signup.page').then((m) => m.SignupPage),
-  },
-  {
-    path: 'mot-de-passe-oublie',
-    canActivate: [guestGuard],
-    loadComponent: () =>
-      import('./modules/auth/forgot-password/forgot-password.page').then((m) => m.ForgotPasswordPage),
-  },
-  {
-    path: 'verification-2fa',
-    canActivate: [twoFactorGuard],
-    loadComponent: () => import('./modules/auth/two-factor/two-factor.page').then((m) => m.TwoFactorPage),
-  },
+  { path: 'inscription', redirectTo: 'connexion', pathMatch: 'full' },
+  { path: 'mot-de-passe-oublie', redirectTo: 'connexion', pathMatch: 'full' },
+  { path: 'verification-2fa', redirectTo: 'connexion', pathMatch: 'full' },
   {
     path: 'tabs',
     canActivate: [authGuard],
+    canActivateChild: [authGuard],
     loadComponent: () => import('./shared/layout/tabs/tabs.page').then((m) => m.TabsPage),
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'accueil' },

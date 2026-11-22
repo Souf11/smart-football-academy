@@ -47,6 +47,12 @@ class KeycloakMembershipProvisioner {
             attributes.put("academy_id", List.of(academy));
             attributes.put("team_ids", teams.stream().map(UUID::toString).toList());
             attributes.put("player_ids", players.stream().map(UUID::toString).toList());
+            // Keycloak replaces omitted profile fields in an admin PUT.
+            var updatedProfile = new HashMap<String, Object>();
+            for (String field : List.of("username", "email", "emailVerified", "firstName", "lastName")) {
+                if (existing.get(field) != null) updatedProfile.put(field, existing.get(field));
+            }
+            updatedProfile.put("attributes", attributes);
             Map<String, Object> roleRepresentation = client.get().uri("/admin/realms/{realm}/roles/{role}", realm, role)
                     .headers(h -> h.setBearerAuth(bearer)).retrieve().body(Map.class);
             if (roleRepresentation == null) throw new RestClientException("Missing identity role.");
@@ -54,7 +60,7 @@ class KeycloakMembershipProvisioner {
             client.post().uri("/admin/realms/{realm}/users/{subject}/logout", realm, subject)
                     .headers(h -> h.setBearerAuth(bearer)).retrieve().toBodilessEntity();
             client.put().uri("/admin/realms/{realm}/users/{subject}", realm, subject).headers(h -> h.setBearerAuth(bearer))
-                    .body(Map.of("attributes", attributes)).retrieve().toBodilessEntity();
+                    .body(updatedProfile).retrieve().toBodilessEntity();
             client.post().uri("/admin/realms/{realm}/users/{subject}/role-mappings/realm", realm, subject)
                     .headers(h -> h.setBearerAuth(bearer)).body(List.of(roleRepresentation)).retrieve().toBodilessEntity();
         } catch (RestClientException e) {

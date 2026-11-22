@@ -2,6 +2,7 @@ package com.smartfootball.academy;
 
 import com.smartfootball.common.api.ConflictException;
 import com.smartfootball.common.api.NotFoundException;
+import com.smartfootball.common.security.AccessControl;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -18,9 +19,11 @@ class AcademyService {
     private final CoachRepository coaches;
     private final TeamRepository teams;
     private final EventPublisher events;
-    AcademyService(BranchRepository branches, FacilityRepository facilities, CoachRepository coaches, TeamRepository teams, EventPublisher events) {
+    private final AccessControl access;
+    AcademyService(BranchRepository branches, FacilityRepository facilities, CoachRepository coaches, TeamRepository teams,
+                   EventPublisher events, AccessControl access) {
         this.branches = branches; this.facilities = facilities; this.coaches = coaches; this.teams = teams;
-        this.events = events;
+        this.events = events; this.access = access;
     }
     Page<BranchView> branches(Pageable page) { return branches.findAll(page).map(BranchView::of); }
     BranchView branch(UUID id) { return BranchView.of(requireBranch(id)); }
@@ -79,7 +82,11 @@ class AcademyService {
         coaches.delete(e);
     }
     Page<TeamView> teams(UUID branchId, Pageable page) {
-        return (branchId == null ? teams.findAll(page) : teams.findByBranchId(branchId, page)).map(TeamView::of);
+        if (access.hasAnyRole("ADMIN", "TECHNICAL_DIRECTOR"))
+            return (branchId == null ? teams.findAll(page) : teams.findByBranchId(branchId, page)).map(TeamView::of);
+        var ids = access.assignedTeamIds();
+        if (ids.isEmpty()) return Page.empty(page);
+        return (branchId == null ? teams.findByIdIn(ids, page) : teams.findByBranchIdAndIdIn(branchId, ids, page)).map(TeamView::of);
     }
     TeamView team(UUID id) { return TeamView.of(requireTeam(id)); }
     @Transactional TeamView saveTeam(UUID id, TeamInput input) {

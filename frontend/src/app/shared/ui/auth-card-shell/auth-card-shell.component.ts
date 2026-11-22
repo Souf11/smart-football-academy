@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthBrandComponent } from '../auth-brand/auth-brand.component';
 import { IconComponent } from '../icon/icon.component';
@@ -20,11 +20,16 @@ import { IconComponent } from '../icon/icon.component';
         <ng-content></ng-content>
       </div>
 
-      <a routerLink="/connexion" class="relative z-10 mt-8 flex items-center gap-2 text-sm text-white/70 hover:text-white">
-        <sfa-icon name="chevron-left" [size]="16" />
-        Retour à la connexion
-      </a>
+      @if (showBack()) {
+        <a routerLink="/connexion" [queryParams]="{ returnUrl: returnUrl() }" class="relative z-10 mt-8 flex items-center gap-2 text-sm text-white/70 hover:text-white">
+          <sfa-icon name="chevron-left" [size]="16" />
+          Retour à la connexion
+        </a>
+      }
     </div>
   `,
 })
-export class AuthCardShellComponent {}
+export class AuthCardShellComponent {
+  readonly showBack = input(true);
+  readonly returnUrl = input<string | null>(null);
+}

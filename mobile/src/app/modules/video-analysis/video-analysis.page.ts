@@ -1,166 +1,275 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import {
-  IonBackButton,
-  IonButtons,
-  IonContent,
-  IonHeader,
-  IonIcon,
-  IonTitle,
-  IonToolbar,
-} from '@ionic/angular/standalone';
+import { Component, computed, inject, signal } from '@angular/core';
+import { IonBackButton, IonButtons, IonContent, IonHeader, IonTitle, IonToolbar } from '@ionic/angular/standalone';
+import { firstValueFrom, tap } from 'rxjs';
+import { apiError } from '../../core/api/api';
+import { RequestState } from '../../core/api/request-state';
+import { dateLabel } from '../../core/date';
+import { Player } from '../../core/models/player.model';
+import { Team } from '../../core/models/team.model';
+import { JOB_LABELS, VideoAsset, VideoJob, VideoReport } from '../../core/models/video-analysis.model';
+import { AuthService } from '../../core/services/auth.service';
+import { PlayerService } from '../../core/services/player.service';
 import { VideoAnalysisService } from '../../core/services/video-analysis.service';
 import { HeatmapPitchComponent } from '../../shared/ui/heatmap-pitch/heatmap-pitch.component';
+import { RequestStatusComponent } from '../../shared/ui/request-status/request-status.component';
+import { TeamPickerComponent } from '../../shared/ui/team-picker/team-picker.component';
+
+const VIDEO_TYPES: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' };
 
 @Component({
   selector: 'sfa-video-analysis',
   standalone: true,
-  imports: [CommonModule, IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonContent, IonIcon, HeatmapPitchComponent],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonContent, HeatmapPitchComponent, RequestStatusComponent, TeamPickerComponent],
   template: `
     <ion-header class="ion-no-border">
       <ion-toolbar color="light">
-        <ion-buttons slot="start">
-          <ion-back-button defaultHref="/tabs/plus" text=""></ion-back-button>
-        </ion-buttons>
-        <ion-title class="font-display text-xl font-bold uppercase">Analyse vidéo</ion-title>
+        <ion-buttons slot="start"><ion-back-button defaultHref="/tabs/plus" text="" /></ion-buttons>
+        <ion-title>Analyse vidéo</ion-title>
       </ion-toolbar>
     </ion-header>
-
-    <ion-content [fullscreen]="true">
-      <input #fileInput type="file" accept="video/*" class="hidden" (change)="onFileSelected($event)" />
-
-      <div class="flex flex-col gap-4 px-4 py-4">
-        <div class="card flex flex-col items-center border-2 border-dashed border-night-900/15 py-8 text-center">
-          @if (video.uploading()) {
-            <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-pitch-50">
-              <ion-icon name="cloud-upload-outline" class="text-xl text-pitch" />
-            </div>
-            <p class="mt-3 font-semibold text-night-900">Envoi en cours… {{ video.uploadProgress() }} %</p>
-            <div class="mt-3 h-2 w-full max-w-xs overflow-hidden rounded-full bg-night-900/8">
-              <div class="h-full rounded-full bg-pitch transition-all" [style.width.%]="video.uploadProgress()"></div>
-            </div>
-          } @else {
-            <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-mist">
-              <ion-icon name="videocam-outline" class="text-xl text-night-900/50" />
-            </div>
-            <p class="mt-3 font-semibold text-night-900">Importer la vidéo du match</p>
-            <p class="mx-auto mt-1.5 max-w-xs text-sm text-night-900/50">Le traitement tourne en arrière-plan.</p>
-            <button type="button" (click)="fileInput.click()" class="btn-secondary mt-4">Choisir un fichier</button>
-          }
-        </div>
-
-        <div class="card">
-          <div class="mb-3 flex items-start justify-between gap-2">
-            <div>
-              <h2 class="font-display text-lg font-bold uppercase tracking-wide text-night-900">Traitement</h2>
-              <p class="text-xs text-night-900/50">étape {{ video.job().currentStepIndex + 1 }} sur {{ video.job().steps.length }}</p>
-            </div>
-            @if (video.job().needsCoachValidation) {
-              <span class="pill shrink-0 bg-amber-50 text-amber-700">
-                <ion-icon name="alert-circle-outline" class="text-xs" />
-                À valider
-              </span>
-            }
-          </div>
-
-          <div class="flex flex-col divide-y divide-night-900/6">
-            @for (step of video.job().steps; track step.order) {
-              <div class="flex items-center justify-between gap-2 py-2.5">
-                <div class="flex min-w-0 items-center gap-2.5">
-                  @if (step.status === 'done') {
-                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-pitch text-white">
-                      <ion-icon name="checkmark-outline" class="text-xs" />
-                    </span>
-                  } @else if (step.status === 'active') {
-                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-600 text-[11px] font-bold text-night-900">
-                      {{ step.order }}
-                    </span>
-                  } @else {
-                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-night-900/8 text-[11px] font-bold text-night-900/40">
-                      {{ step.order }}
-                    </span>
-                  }
-                  <p class="truncate text-sm font-medium" [class]="step.status === 'upcoming' ? 'text-night-900/40' : 'text-night-900'">{{ step.label }}</p>
-                </div>
-                @if (step.status === 'active') {
-                  <button type="button" (click)="video.validateCurrentStep()" class="shrink-0 rounded-lg border border-pitch px-2.5 py-1 text-xs font-semibold text-pitch">
-                    Valider
-                  </button>
+    <ion-content>
+      <main class="grid gap-4 px-4 py-4">
+        @if (staff()) {
+          <sfa-team-picker (teamChange)="selectTeam($event)" />
+          @if (team(); as selected) {
+            @if (canUpload()) {
+              <section class="card">
+                <h2 class="font-semibold">Importer une vidéo</h2>
+                <label class="mt-3 grid gap-1 text-sm font-medium">Fichier MP4, WebM ou QuickTime
+                  <input type="file" class="block max-w-full" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
+                    [disabled]="uploading()" (change)="upload(selected, $any($event.target))" />
+                </label>
+                @if (uploading()) {
+                  <progress [value]="progress()" max="100" class="mt-3 w-full" aria-label="Progression de l’envoi"></progress>
+                  <p class="text-sm" role="status">{{ progress() < 100 ? 'Envoi : ' + progress() + ' %' : 'Vérification de la vidéo…' }}</p>
                 }
-              </div>
+                @if (uploadError(); as error) { <p class="mt-2 text-sm text-red-700" role="alert">{{ error }}</p> }
+              </section>
             }
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="mb-3 flex items-start justify-between gap-2">
-            <div>
-              <h2 class="font-display text-lg font-bold uppercase tracking-wide text-night-900">Dernier rapport</h2>
-              <p class="text-xs text-night-900/50">{{ video.report().matchLabel }} · {{ video.report().dateLabel }}</p>
-            </div>
-            @if (video.report().reviewedByCoach) {
-              <span class="pill shrink-0 bg-pitch-50 text-pitch-700">
-                <ion-icon name="checkmark-outline" class="text-xs" />
-                Relu
-              </span>
+            <section class="card">
+              <h2 class="font-semibold">Vidéos</h2>
+              <sfa-request-status [loading]="assets.loading()" [error]="assets.error()" (retry)="loadAssets(selected)" />
+              @if (assets.value(); as items) {
+                <ul class="mt-2 divide-y divide-night-900/10">
+                  @for (item of items; track item.id) {
+                    <li>
+                      <button type="button" class="block w-full py-2 text-left text-sm" [attr.aria-pressed]="video()?.id === item.id"
+                        [class.text-pitch]="video()?.id === item.id" (click)="selectVideo(item)">
+                        {{ item.title }} · {{ dateLabel(item.createdAt) }}
+                      </button>
+                    </li>
+                  } @empty { <li class="py-2 text-sm">Aucune vidéo importée.</li> }
+                </ul>
+              }
+              @if (video(); as item) {
+                <div class="mt-3 border-t border-night-900/10 pt-3">
+                  <button type="button" class="text-sm font-semibold text-pitch" (click)="selectVideo(item); loadReports()">Actualiser les analyses</button>
+                  <sfa-request-status [loading]="jobs.loading()" [error]="jobs.error()" (retry)="selectVideo(item)" />
+                  @if (jobs.value(); as items) {
+                    @for (job of items; track job.id) {
+                      <p class="pt-2 text-sm">{{ jobLabels[job.status] }} · {{ dateLabel(job.createdAt) }}</p>
+                    } @empty { <p class="pt-2 text-sm">Aucune analyse pour cette vidéo.</p> }
+                  }
+                </div>
+              }
+            </section>
+          }
+        } @else if (family()) {
+          <sfa-request-status [loading]="players.loading()" [error]="players.error()" (retry)="ionViewWillEnter()" />
+          @if (players.value(); as items) {
+            @if (items.length) {
+              <label class="grid gap-1 text-sm font-semibold">Joueur
+                <select class="input-field" (change)="selectPlayer($any($event.target).value)">
+                  @for (player of items; track player.id) {
+                    <option [value]="player.id" [selected]="player.id === familyPlayerId()">{{ player.firstName }} {{ player.lastName }}</option>
+                  }
+                </select>
+              </label>
+            } @else { <p class="text-sm">Aucun joueur rattaché à votre compte.</p> }
+          }
+        }
+        @if (team() || familyPlayerId()) {
+          <section class="card">
+            <h2 class="font-semibold">Rapports</h2>
+            <sfa-request-status [loading]="reports.loading()" [error]="reports.error()" (retry)="loadReports()" />
+            @if (reports.value(); as items) {
+              @if (items.length) {
+                <label class="mt-3 grid gap-1 text-sm font-semibold">Rapport
+                  <select class="input-field" (change)="openReport($any($event.target).value)">
+                    @for (item of items; track item.id) {
+                      <option [value]="item.id" [selected]="item.id === reportId()">{{ item.stats.playerName }} · {{ item.matchLabel }}</option>
+                    }
+                  </select>
+                </label>
+              } @else { <p class="mt-3 text-sm">Aucun rapport disponible.</p> }
             }
-          </div>
-
-          <sfa-heatmap-pitch [zones]="video.report().heatZones" />
-
-          <div class="mt-3 flex items-center justify-between gap-2">
-            <p class="truncate text-sm font-semibold text-night-900">
-              N° {{ video.report().stats.jerseyNumber }} · {{ video.report().stats.playerName }}
-            </p>
-            <button type="button" (click)="video.cyclePlayer()" class="btn-secondary shrink-0 px-3 py-1.5 text-xs">Changer</button>
-          </div>
-
-          <div class="mt-4 grid grid-cols-3 gap-2">
-            <div class="rounded-xl bg-mist p-2.5 text-center">
-              <p class="font-display text-lg font-bold text-night-900">{{ video.report().stats.distanceKm }}</p>
-              <p class="text-[10px] text-night-900/50">km</p>
-            </div>
-            <div class="rounded-xl bg-mist p-2.5 text-center">
-              <p class="font-display text-lg font-bold text-night-900">{{ video.report().stats.sprints }}</p>
-              <p class="text-[10px] text-night-900/50">sprints</p>
-            </div>
-            <div class="rounded-xl bg-mist p-2.5 text-center">
-              <p class="font-display text-lg font-bold text-night-900">{{ video.report().stats.topSpeedKmh }}</p>
-              <p class="text-[10px] text-night-900/50">km/h max</p>
-            </div>
-            <div class="rounded-xl bg-mist p-2.5 text-center">
-              <p class="font-display text-lg font-bold text-night-900">{{ video.report().stats.passes }}</p>
-              <p class="text-[10px] text-night-900/50">passes</p>
-            </div>
-            <div class="rounded-xl bg-mist p-2.5 text-center">
-              <p class="font-display text-lg font-bold text-night-900">{{ video.report().stats.shots }}</p>
-              <p class="text-[10px] text-night-900/50">tirs</p>
-            </div>
-            <div class="rounded-xl bg-mist p-2.5 text-center">
-              <p class="font-display text-lg font-bold text-night-900">{{ video.report().stats.teamPossessionPct }}%</p>
-              <p class="text-[10px] text-night-900/50">poss.</p>
-            </div>
-          </div>
-
-          <div class="mt-4 flex gap-2.5">
-            <button type="button" class="btn-secondary flex-1 text-sm">Exporter en PDF</button>
-            <button type="button" class="btn-primary flex-1 text-sm">Partager</button>
-          </div>
-        </div>
-      </div>
+            @if (report(); as item) {
+              <p class="mb-3 mt-4 text-sm">{{ dateLabel(item.completedAt) }} · {{ item.reviewedByCoach ? 'Publié' : 'En attente de validation' }}</p>
+              @if (item.stats.heatZones.length) { <sfa-heatmap-pitch [zones]="item.stats.heatZones" /> }
+              <dl class="mt-3 grid grid-cols-2 gap-2 text-sm">
+                <div><dt>Distance</dt><dd class="font-semibold">{{ item.stats.distanceKm }} km</dd></div>
+                <div><dt>Sprints</dt><dd class="font-semibold">{{ item.stats.sprints }}</dd></div>
+                <div><dt>Vitesse max.</dt><dd class="font-semibold">{{ item.stats.topSpeedKmh }} km/h</dd></div>
+                <div><dt>Possession</dt><dd class="font-semibold">{{ item.stats.teamPossessionPct }} %</dd></div>
+                <div><dt>Passes</dt><dd class="font-semibold">{{ item.stats.passes }}</dd></div>
+                <div><dt>Tirs</dt><dd class="font-semibold">{{ item.stats.shots }}</dd></div>
+              </dl>
+              @if (item.stats.aiSummary) { <p class="mt-3 whitespace-pre-wrap text-sm">{{ item.stats.aiSummary }}</p> }
+              @if (canReview()) {
+                <div class="mt-4 grid gap-2 border-t border-night-900/10 pt-3">
+                  <sfa-request-status [loading]="players.loading()" [error]="players.error()" (retry)="loadRoster(item.teamId)" />
+                  @if (players.value(); as roster) {
+                    <label class="grid gap-1 text-sm font-semibold">Joueur identifié
+                      <select class="input-field" (change)="identificationId.set($any($event.target).value)">
+                        <option value="" [selected]="!identificationId()">Sélectionner un joueur</option>
+                        @for (player of roster; track player.id) {
+                          <option [value]="player.id" [selected]="player.id === identificationId()">{{ player.firstName }} {{ player.lastName }} · n° {{ player.jerseyNumber }}</option>
+                        }
+                      </select>
+                    </label>
+                    <button type="button" class="btn-secondary" [disabled]="!identificationId() || saving()" (click)="identify(item)">Valider l’identité</button>
+                  }
+                  @if (item.identificationValidated && !item.reviewedByCoach) {
+                    <button type="button" class="btn-primary" [disabled]="saving()" (click)="publish(item)">Publier le rapport</button>
+                  }
+                  @if (reportError(); as error) { <p class="text-sm text-red-700" role="alert">{{ error }}</p> }
+                </div>
+              }
+            }
+          </section>
+        }
+      </main>
     </ion-content>
   `,
 })
 export class VideoAnalysisPage {
-  readonly video = inject(VideoAnalysisService);
+  private readonly auth = inject(AuthService);
+  private readonly service = inject(VideoAnalysisService);
+  private readonly playerService = inject(PlayerService);
+  readonly staff = computed(() => this.auth.hasRole('admin', 'technical_director', 'coach', 'medical', 'analyst'));
+  readonly family = computed(() => !this.staff() && this.auth.hasRole('player', 'parent'));
+  readonly canUpload = computed(() => this.auth.hasRole('technical_director', 'coach', 'analyst'));
+  readonly canReview = computed(() => this.auth.hasRole('technical_director', 'coach'));
+  readonly team = signal<Team | null>(null);
+  readonly video = signal<VideoAsset | null>(null);
+  readonly familyPlayerId = signal<string | null>(null);
+  readonly reportId = signal<string | null>(null);
+  readonly identificationId = signal('');
+  readonly assets = new RequestState<VideoAsset[]>();
+  readonly jobs = new RequestState<VideoJob[]>();
+  readonly reports = new RequestState<VideoReport[]>();
+  readonly players = new RequestState<Player[]>();
+  readonly report = computed(() => this.reports.value()?.find((item) => item.id === this.reportId()));
+  readonly jobLabels = JOB_LABELS;
+  readonly dateLabel = dateLabel;
+  readonly uploading = signal(false);
+  readonly progress = signal(0);
+  readonly uploadError = signal<string | null>(null);
+  readonly saving = signal(false);
+  readonly reportError = signal<string | null>(null);
 
-  onFileSelected(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (file) {
-      this.video.simulateUpload(file.name);
+  ionViewWillEnter(): void {
+    if (this.family()) this.players.load(this.playerService.listAssigned().pipe(tap((players) => this.selectPlayer(players[0]?.id ?? null))));
+  }
+
+  selectTeam(team: Team | null): void {
+    this.team.set(team);
+    this.video.set(null);
+    this.jobs.reset();
+    this.uploadError.set(null);
+    if (team) this.loadAssets(team);
+    else this.assets.reset();
+    this.loadReports();
+  }
+
+  loadAssets(team: Team): void {
+    this.assets.load(this.service.assets(team.id));
+  }
+
+  selectVideo(video: VideoAsset): void {
+    this.video.set(video);
+    this.jobs.load(this.service.jobs(video.id));
+  }
+
+  selectPlayer(playerId: string | null): void {
+    this.familyPlayerId.set(playerId);
+    this.loadReports();
+  }
+
+  loadReports(): void {
+    const team = this.team();
+    const player = this.familyPlayerId();
+    const request = team ? this.service.teamReports(team.id) : player ? this.service.playerReports(player) : null;
+    if (!request) {
+      this.reports.reset();
+      return;
     }
+    this.reports.load(request.pipe(tap((reports) => {
+      const item = reports.find((entry) => entry.id === this.reportId()) ?? reports[0];
+      this.selectReport(item);
+    })));
+  }
+
+  openReport(id: string): void {
+    this.selectReport(this.reports.value()?.find((item) => item.id === id));
+  }
+
+  loadRoster(teamId: string): void {
+    this.players.load(this.playerService.list(teamId));
+  }
+
+  async upload(team: Team, input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
     input.value = '';
+    if (!file || this.uploading()) return;
+    const type = Object.values(VIDEO_TYPES).includes(file.type) ? file.type : VIDEO_TYPES[file.name.split('.').pop()?.toLowerCase() ?? ''];
+    this.uploadError.set(null);
+    if (!type || !file.size) {
+      this.uploadError.set('Sélectionnez une vidéo MP4, WebM ou QuickTime valide.');
+      return;
+    }
+    this.progress.set(0);
+    this.uploading.set(true);
+    try {
+      const asset = await firstValueFrom(this.service.upload(team, file, type, (percent) => this.progress.set(percent)));
+      if (team.id === this.team()?.id) {
+        this.loadAssets(team);
+        this.selectVideo(asset);
+      }
+    } catch (error) {
+      if (team.id === this.team()?.id) this.uploadError.set(apiError(error));
+    } finally {
+      this.uploading.set(false);
+    }
+  }
+
+  identify(report: VideoReport): void {
+    const player = this.players.value()?.find((item) => item.id === this.identificationId());
+    if (player) void this.save(() => firstValueFrom(this.service.identify(report, player)));
+  }
+
+  publish(report: VideoReport): void {
+    void this.save(() => firstValueFrom(this.service.review(report)));
+  }
+
+  private selectReport(report: VideoReport | undefined): void {
+    this.reportId.set(report?.id ?? null);
+    this.identificationId.set(report?.stats.playerId ?? '');
+    this.reportError.set(null);
+    if (report && this.canReview()) this.loadRoster(report.teamId);
+  }
+
+  private async save(request: () => Promise<VideoReport>): Promise<void> {
+    if (this.saving()) return;
+    this.saving.set(true);
+    this.reportError.set(null);
+    try {
+      const updated = await request();
+      this.reports.value.update((items) => items?.map((item) => item.id === updated.id ? updated : item) ?? null);
+    } catch (error) {
+      this.reportError.set(apiError(error));
+    } finally {
+      this.saving.set(false);
+    }
   }
 }

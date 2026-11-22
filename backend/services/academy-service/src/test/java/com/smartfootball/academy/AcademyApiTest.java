@@ -70,6 +70,24 @@ class AcademyApiTest {
         mvc.perform(get("/api/v1/branches/" + id).with(as("ADMIN"))).andExpect(status().isNotFound());
         mvc.perform(delete("/api/v1/branches/" + id).with(as("ADMIN"))).andExpect(status().isNotFound());
     }
+    @Test void listsOnlyAssignedTeamsForScopedAccounts() throws Exception {
+        String first = branch().path("id").asText();
+        String second = postJson("/api/v1/branches", "{\"name\":\"Second\",\"city\":\"Fes\",\"address\":\"Rue A\"}").path("id").asText();
+        String input = "{\"branchId\":\"%s\",\"name\":\"%s\",\"category\":\"U15\",\"season\":\"2026-2027\"}";
+        String assigned = postJson("/api/v1/teams", input.formatted(first, "Cadets A")).path("id").asText();
+        postJson("/api/v1/teams", input.formatted(second, "Cadets B"));
+        var coach = jwt().jwt(j -> j.subject("coach").claim("academy_id", academy.toString())
+                .claim("team_ids", java.util.List.of(assigned, "invalid"))).authorities(new SimpleGrantedAuthority("ROLE_COACH"));
+
+        mvc.perform(get("/api/v1/teams").with(coach)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1)).andExpect(jsonPath("$.content[0].id").value(assigned));
+        mvc.perform(get("/api/v1/teams").param("branchId", second).with(coach)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get("/api/v1/teams").with(as("PARENT"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get("/api/v1/teams").with(as("TECHNICAL_DIRECTOR"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2));
+    }
     @Test void rejectsInvalidInputAndMissingParents() throws Exception {
         mvc.perform(post("/api/v1/branches").with(as("ADMIN")).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\" \"}")).andExpect(status().isBadRequest());
         mvc.perform(post("/api/v1/facilities").with(as("ADMIN")).contentType(MediaType.APPLICATION_JSON).content("{\"branchId\":\"" + UUID.randomUUID() + "\",\"name\":\"Terrain\",\"type\":\"PITCH\",\"capacity\":22}")).andExpect(status().isNotFound());

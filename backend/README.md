@@ -2,11 +2,11 @@
 
 French backend report: [PDF](docs/rapport/Rapport_Backend.pdf), [editable Word document](docs/rapport/Rapport_Backend.docx), [Markdown source](docs/rapport/Rapport_Backend.md). The final local test campaign passes all 127 tests, including PostgreSQL row security; module coverage and remaining integration work are documented in the report.
 
-Implementation follows the supplied **cahier_des_charges (2) (2).pdf**, particularly sections 4–7 and 9. See the [requirements coverage matrix](docs/requirements-coverage.md); local extracts of the supplied document are excluded from publication. All changes are confined to `backend/`; the Angular/Ionic clients and Python AI engine retain their existing implementations.
+Implementation follows the supplied **cahier_des_charges (2) (2).pdf**, particularly sections 4–7 and 9. See the [requirements coverage matrix](docs/requirements-coverage.md) for the original backend delivery. The [project README](../README.md) covers the connected Angular and Ionic clients.
 
 Java 21, Spring Boot, PostgreSQL/Flyway, Keycloak JWTs, RabbitMQ transactional outboxes, Redis and MinIO are used throughout. Every application has a runnable main class, validated request DTOs, scoped authorization, versioned updates and health/Prometheus endpoints.
 
-Frontend commit `b3b9d08` is pulled. See [frontend integration](docs/frontend-integration.md) for the compatible `/auth/me` user fields, pending-MFA/academy states and the remaining client wiring. The frontend's browser account hashing remains prototype behavior; the backend uses Keycloak.
+The clients use `/auth/config` and `/auth/me` for session setup, and Keycloak for account sign-in, registration, recovery and OTP. See the [authentication contract](docs/frontend-integration.md) for the user fields and onboarding states.
 
 ## Run locally
 
@@ -28,6 +28,8 @@ Default development addresses:
 
 | Component | Address |
 | --- | --- |
+| Web application | `http://localhost:4200` |
+| Ionic browser application | `http://localhost:8100` |
 | Gateway | `http://localhost:8080` |
 | OIDC discovery/config | `http://localhost:8080/api/v1/auth/config` |
 | Keycloak | `http://localhost:8081` |
@@ -35,7 +37,11 @@ Default development addresses:
 | Mailpit | `http://localhost:8025` |
 | RabbitMQ console | `http://localhost:15672` |
 
-The compose file publishes only the gateway for application APIs. Individual `*_PUBLISH_PORT` variables allow this stack to coexist with other projects. `KEYCLOAK_PUBLIC_URL` must match the browser-visible issuer; services use a separate internal JWK endpoint. `MINIO_PUBLIC_URL` must be reachable from the browser because it is used to sign upload/playback URLs. Create private `sfa-videos` and `sfa-documents` buckets in MinIO before uploading; configure the video bucket's CORS for the real web/mobile origins and expose `ETag` for multipart uploads. Document ingestion additionally needs ClamAV to finish its initial signature download.
+The Compose file publishes application APIs through the gateway. The browser clients forward `/api/` to it on the Compose network. Individual `*_PUBLISH_PORT` variables allow the supporting services to coexist with other projects. `KEYCLOAK_PUBLIC_URL` determines the issuer returned to clients, while services use a separate internal JWK endpoint. `MINIO_PUBLIC_URL` must be reachable from the browser for signed upload and playback URLs. Compose initializes the private `sfa-videos` and `sfa-documents` buckets and uses `CORS_ALLOWED_ORIGINS` for storage and the gateway. Document ingestion needs ClamAV to finish its initial signature download.
+
+Keycloak imports the realm on first startup. On an existing realm, update the `sfa-frontend` and `sfa-mobile` redirect URIs, post-logout redirects and web origins from [the realm configuration](config/keycloak-realm.json) in the admin console. On a hosted deployment, use the HTTPS client origins and update CORS and Keycloak settings accordingly.
+
+The `smart-football` login theme is mounted from `config/themes` and selected in the realm import. For an existing realm, recreate the Keycloak container to load the theme, then choose `smart-football` under **Realm settings → Themes → Login theme** and save. Deploy the same theme directory to `/opt/keycloak/themes/smart-football` on a hosted Keycloak instance.
 
 ## Identity and onboarding
 

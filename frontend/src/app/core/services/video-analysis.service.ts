@@ -1,146 +1,80 @@
-import { Injectable, computed, signal } from '@angular/core';
-import { Observable, of } from 'rxjs';
-import { delay } from 'rxjs/operators';
-import { HeatZone, PipelineStep, PlayerMatchStats, VideoJob, VideoReport } from '../models/video-analysis.model';
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { firstValueFrom, timeout } from 'rxjs';
+import { getAllPages } from '../api/api-page';
+import { UploadMetadata, VideoAsset, VideoJob, VideoReport } from '../models/video-analysis.model';
 
-const STEP_LABELS = [
-  'Ingestion de la vidéo',
-  'Détection des joueurs et du ballon',
-  'Suivi des trajectoires',
-  'Séparation des équipes',
-  'Calibration du terrain',
-  'Identification des joueurs (numéros)',
-  'Détection des événements',
-  'Rapport',
-];
+const VIDEOS = '/api/v1/videos';
+const REPORTS = '/api/v1/analytics/reports';
 
-function buildSteps(currentIndex: number): PipelineStep[] {
-  return STEP_LABELS.map((label, i) => ({
-    order: i + 1,
-    label,
-    status: i < currentIndex ? 'done' : i === currentIndex ? 'active' : 'upcoming',
-  }));
+interface UploadSession {
+  videoId: string;
+  partSizeBytes: number;
 }
-
-const JOB: VideoJob = {
-  id: 'job-1',
-  matchLabel: 'U15 vs Académie Atlas',
-  currentStepIndex: 5,
-  steps: buildSteps(5),
-  needsCoachValidation: true,
-};
-
-interface PlayerOption {
-  id: string;
-  jerseyNumber: number;
-  playerName: string;
-}
-
-const PLAYER_OPTIONS: PlayerOption[] = [
-  { id: 'p1', jerseyNumber: 10, playerName: 'Youssef El Amrani' },
-  { id: 'p2', jerseyNumber: 9, playerName: 'Anas Bennani' },
-  { id: 'p6', jerseyNumber: 11, playerName: 'Rayan Chraibi' },
-];
-
-const STATS_BY_PLAYER: Record<string, Omit<PlayerMatchStats, 'playerId' | 'jerseyNumber' | 'playerName'>> = {
-  p1: { distanceKm: 9.8, sprints: 24, topSpeedKmh: 31, passes: 41, shots: 3, teamPossessionPct: 54 },
-  p2: { distanceKm: 8.9, sprints: 29, topSpeedKmh: 33, passes: 18, shots: 6, teamPossessionPct: 54 },
-  p6: { distanceKm: 9.2, sprints: 27, topSpeedKmh: 32, passes: 22, shots: 4, teamPossessionPct: 54 },
-};
-
-const HEAT_ZONES: Record<string, HeatZone[]> = {
-  p1: [
-    { x: 58, y: 35, intensity: 0.55 },
-    { x: 68, y: 28, intensity: 0.85 },
-    { x: 78, y: 42, intensity: 0.9 },
-    { x: 62, y: 58, intensity: 0.6 },
-    { x: 48, y: 62, intensity: 0.4 },
-    { x: 72, y: 65, intensity: 0.45 },
-  ],
-  p2: [
-    { x: 82, y: 30, intensity: 0.9 },
-    { x: 88, y: 48, intensity: 0.8 },
-    { x: 74, y: 55, intensity: 0.5 },
-    { x: 66, y: 22, intensity: 0.45 },
-  ],
-  p6: [
-    { x: 80, y: 70, intensity: 0.85 },
-    { x: 70, y: 60, intensity: 0.6 },
-    { x: 60, y: 45, intensity: 0.4 },
-    { x: 88, y: 55, intensity: 0.7 },
-  ],
-};
 
 @Injectable({ providedIn: 'root' })
 export class VideoAnalysisService {
-  private readonly _job = signal<VideoJob>(JOB);
-  private readonly _reviewedByCoach = signal(true);
-  private readonly _selectedPlayerIndex = signal(0);
-  private readonly _uploading = signal(false);
-  private readonly _uploadProgress = signal(0);
+  private readonly http = inject(HttpClient);
 
-  readonly job = this._job.asReadonly();
-  readonly uploading = this._uploading.asReadonly();
-  readonly uploadProgress = this._uploadProgress.asReadonly();
-  readonly playerOptions = PLAYER_OPTIONS;
+  videos(teamId: string) { return getAllPages<VideoAsset>(this.http, VIDEOS, { teamId }); }
+  jobs(id: string) { return getAllPages<VideoJob>(this.http, `${VIDEOS}/${id}/jobs`); }
+  job(id: string) { return this.http.get<VideoJob>(`${VIDEOS}/jobs/${id}`); }
+  playback(id: string) { return this.http.get<{ url: string }>(`${VIDEOS}/${id}/playback`); }
+  delete(id: string) { return this.http.delete<void>(`${VIDEOS}/${id}`); }
+  analyze(id: string) { return this.http.post<VideoJob>(`${VIDEOS}/${id}/analysis`, {}); }
+  teamReports(teamId: string) { return getAllPages<VideoReport>(this.http, REPORTS, { teamId }); }
+  playerReports(id: string) { return getAllPages<VideoReport>(this.http, `/api/v1/analytics/players/${id}/reports`); }
+  report(id: string) { return this.http.get<VideoReport>(`${REPORTS}/${id}`); }
+  export(id: string) { return this.http.get(`${REPORTS}/${id}/export`, { responseType: 'blob' }); }
 
-  readonly report = computed<VideoReport>(() => {
-    const option = PLAYER_OPTIONS[this._selectedPlayerIndex()];
-    return {
-      id: 'report-1',
-      category: 'U15',
-      matchLabel: 'Académie Nord',
-      dateLabel: '18 octobre',
-      reviewedByCoach: this._reviewedByCoach(),
-      heatZones: HEAT_ZONES[option.id],
-      stats: { playerId: option.id, jerseyNumber: option.jerseyNumber, playerName: option.playerName, ...STATS_BY_PLAYER[option.id] },
-      aiSummary:
-        'Le coach relit et valide le texte avant publication. Les alertes de charge sont une aide à la décision, jamais un diagnostic médical.',
-    };
-  });
-
-  getJob(): Observable<VideoJob> {
-    return of(this._job()).pipe(delay(300));
-  }
-
-  getReport(): Observable<VideoReport> {
-    return of(this.report()).pipe(delay(300));
-  }
-
-  validateCurrentStep(): void {
-    this._job.update((job) => {
-      const nextIndex = Math.min(job.currentStepIndex + 1, STEP_LABELS.length - 1);
-      return {
-        ...job,
-        currentStepIndex: nextIndex,
-        steps: buildSteps(nextIndex),
-        needsCoachValidation: nextIndex < STEP_LABELS.length - 1,
-      };
+  identify(report: VideoReport, playerId: string, playerName: string, jerseyNumber: number) {
+    return this.http.put<VideoReport>(`${REPORTS}/${report.id}/identification`, {
+      expectedVersion: report.version, playerId, playerName, jerseyNumber,
     });
   }
 
-  cyclePlayer(): void {
-    this._selectedPlayerIndex.update((i) => (i + 1) % PLAYER_OPTIONS.length);
+  review(report: VideoReport) {
+    return this.http.post<VideoReport>(`${REPORTS}/${report.id}/review`, { expectedVersion: report.version });
   }
 
-  simulateUpload(fileName: string): void {
-    if (this._uploading()) return;
-    this._uploading.set(true);
-    this._uploadProgress.set(0);
-    const interval = setInterval(() => {
-      this._uploadProgress.update((p) => {
-        const next = Math.min(100, p + 12);
-        if (next >= 100) {
-          clearInterval(interval);
-          this._uploading.set(false);
-          this._job.set({ ...JOB, matchLabel: fileName, currentStepIndex: 0, steps: buildSteps(0) });
-        }
-        return next;
-      });
-    }, 250);
+  async upload(metadata: UploadMetadata, file: File, signal: AbortSignal, progress: (percent: number) => void): Promise<VideoAsset> {
+    const types: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' };
+    const contentType = Object.values(types).includes(file.type) ? file.type : types[file.name.split('.').at(-1)?.toLowerCase() ?? ''];
+    if (!contentType || file.size === 0) throw new Error('Choisissez une vidéo MP4, WebM ou MOV non vide.');
+
+    const session = await firstValueFrom(this.http.post<UploadSession>(`${VIDEOS}/multipart-uploads`, {
+      metadata, contentType, sizeBytes: file.size,
+    }).pipe(timeout(30000)));
+    const url = `${VIDEOS}/${session.videoId}`;
+    try {
+      const parts: { partNumber: number; etag: string }[] = [];
+      for (let start = 0; start < file.size; start += session.partSizeBytes) {
+        signal.throwIfAborted();
+        const end = Math.min(start + session.partSizeBytes, file.size);
+        const partNumber = parts.length + 1;
+        const etag = await this.uploadPart(url, partNumber, file.slice(start, end), signal);
+        parts.push({ partNumber, etag });
+        progress(Math.min(99, Math.round(end * 100 / file.size)));
+      }
+      signal.throwIfAborted();
+      return await firstValueFrom(this.http.post<VideoAsset>(`${url}/complete-multipart`, { parts }).pipe(timeout(35000)));
+    } catch (error) {
+      this.http.delete(`${url}/upload-session`).pipe(timeout(10000)).subscribe({ error: () => undefined });
+      throw error;
+    }
   }
 
-  markReportReviewed(): void {
-    this._reviewedByCoach.set(true);
+  private async uploadPart(url: string, partNumber: number, body: Blob, signal: AbortSignal): Promise<string> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const part = await firstValueFrom(this.http.get<{ url: string }>(`${url}/parts/${partNumber}`).pipe(timeout(15000)));
+        const response = await fetch(part.url, { method: 'PUT', body, signal });
+        const etag = response.headers.get('ETag')?.replaceAll('"', '');
+        if (!response.ok || !etag) throw new Error('Le stockage a refusé la partie de la vidéo.');
+        return etag;
+      } catch (error) {
+        if (attempt >= 3 || signal.aborted) throw error;
+      }
+    }
   }
 }

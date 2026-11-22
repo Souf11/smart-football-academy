@@ -47,7 +47,8 @@ class AcademyController {
     @DeleteMapping("/coaches/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) @PreAuthorize("hasRole('ADMIN')")
     void deleteCoach(@PathVariable UUID id) { service.deleteCoach(id); }
 
-    @GetMapping("/teams") Page<TeamView> teams(@RequestParam(required = false) UUID branchId,
+    @GetMapping("/teams") @PreAuthorize("isAuthenticated()")
+    Page<TeamView> teams(@RequestParam(required = false) UUID branchId,
             @PageableDefault(size = 20, sort = "name") Pageable page) { return service.teams(branchId, page); }
     @GetMapping("/teams/{id}") @PreAuthorize("@access.canAccessTeam(#id)")
     TeamView team(@PathVariable UUID id) { return service.team(id); }

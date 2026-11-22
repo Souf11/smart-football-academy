@@ -1,18 +1,24 @@
-export type SessionKind = 'mine' | 'match' | 'other';
+export type SessionStatus = 'SCHEDULED' | 'COMPLETED' | 'CANCELLED';
+export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'INJURED';
 
-export interface TrainingSession {
-  id: string;
-  date: string; // ISO date yyyy-MM-dd
-  time: string;
-  category: string;
+export interface TrainingInput {
+  teamId: string;
   title: string;
   location: string;
-  kind: SessionKind;
+  startsAt: string;
+  endsAt: string;
+  facilityId?: string | null;
+}
+
+export interface TrainingSession extends TrainingInput {
+  id: string;
+  version: number;
+  status: SessionStatus;
 }
 
 export interface AttendanceEntry {
   playerId: string;
-  playerName: string;
-  initials: string;
-  present: boolean;
+  status: AttendanceStatus;
+  version: number;
+  note: string | null;
 }
