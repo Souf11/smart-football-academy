@@ -4,6 +4,7 @@ import com.smartfootball.common.api.ConflictException;
 import com.smartfootball.common.api.NotFoundException;
 import com.smartfootball.common.messaging.EventPublisher;
 import com.smartfootball.common.security.AccessControl;
+import com.smartfootball.common.security.AuthenticationClaims;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -57,9 +58,7 @@ class PlayerService {
         return playerViews(players.findAll(spec, page));
     }
     Page<PlayerView> familyPlayers(org.springframework.security.oauth2.jwt.Jwt jwt, Pageable page) {
-        Set<UUID> claimedIds = new HashSet<>();
-        addPlayerIds(claimedIds, jwt.getClaims().get("player_id"));
-        addPlayerIds(claimedIds, jwt.getClaims().get("player_ids"));
+        List<UUID> claimedIds = AuthenticationClaims.scopeIds(jwt, "player_ids", "player_id");
         boolean parent = permissions.role("PARENT");
         boolean player = permissions.role("PLAYER");
         String subject = access.subject();
@@ -77,18 +76,6 @@ class PlayerService {
             return cb.or(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
         };
         return playerViews(players.findAll(family, page));
-    }
-    private static void addPlayerIds(Set<UUID> ids, Object claim) {
-        Collection<?> values = claim instanceof Collection<?> collection ? collection : claim == null ? List.of() : List.of(claim);
-        for (Object value : values) {
-            String text = String.valueOf(value);
-            try {
-                UUID id = UUID.fromString(text);
-                if (id.toString().equals(text)) ids.add(id);
-            } catch (IllegalArgumentException ignored) {
-                // JWT claims can contain IDs from older account data.
-            }
-        }
     }
     private Page<PlayerView> playerViews(Page<PlayerEntity> result) {
         Map<UUID, List<PlayerTeamMembership>> byPlayer = result.isEmpty() ? Map.of()

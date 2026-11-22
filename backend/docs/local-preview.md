@@ -2,7 +2,7 @@
 
 Historical preview from before client integration. For the connected applications, see the [project setup instructions](../../README.md).
 
-This document records the local preview validated on 16 November 2026, using the pulled frontend unchanged, packaged Java services, and the isolated Docker project `sfa-workspace-preview`. The user subsequently requested publication of the backend; frontend wiring remains a separate task.
+This document records the local preview validated on 16 November 2026, using the pulled frontend unchanged, packaged Java services, and the isolated Docker project `sfa-workspace-preview`.
 
 | Component | Local URL |
 | --- | --- |
@@ -13,7 +13,7 @@ This document records the local preview validated on 16 November 2026, using the
 | MinIO API / console | http://localhost:19154 / http://localhost:19155 |
 | Local email inbox | http://localhost:19157 |
 
-The frontend currently uses its existing sample accounts/data. Demo administrator: `direction@exemple.ma`; password `Academy2026!`; prototype verification code `123456`. These credentials/code belong to the browser prototype. The backend separately enforces Keycloak PKCE and actual staff TOTP.
+The browser prototype used sample accounts for this preview. The backend enforced Keycloak PKCE and staff TOTP.
 
 The gateway routes to the running services on native ports `19291` (academy/player), `19283` (training), `19284` (video), `19285` (analytics), `19286` (notifications), `19287` (medical), `19288` (payments). Services bind to loopback. PostgreSQL, Redis, RabbitMQ, Keycloak, MinIO, Mailpit and ClamAV run under the isolated compose project; other projects were preserved.
 

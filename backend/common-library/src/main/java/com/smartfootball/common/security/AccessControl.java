@@ -4,7 +4,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
-import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -21,15 +20,13 @@ public class AccessControl {
         return teamId != null && (hasAnyRole("ADMIN", "TECHNICAL_DIRECTOR") || assignedTeamIds().contains(teamId));
     }
     public List<UUID> assignedTeamIds() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !(authentication.getPrincipal() instanceof Jwt jwt)) return List.of();
-        return AuthenticationClaims.scopeIds(jwt, "team_ids");
+        return scopeIds("team_ids");
     }
     public boolean canAccessPlayer(UUID playerId) {
         return playerId != null && (hasAnyRole("ADMIN", "TECHNICAL_DIRECTOR", "MEDICAL") || isFamilyOf(playerId));
     }
     public boolean isFamilyOf(UUID playerId) {
-        return playerId != null && hasAnyRole("PLAYER", "PARENT") && (claimContains("player_ids", playerId) || claimContains("player_id", playerId));
+        return playerId != null && hasAnyRole("PLAYER", "PARENT") && scopeIds("player_ids", "player_id").contains(playerId);
     }
     public String subject() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -37,10 +34,9 @@ public class AccessControl {
             throw new org.springframework.security.access.AccessDeniedException("A verified account is required.");
         return jwt.getSubject();
     }
-    private boolean claimContains(String name, UUID id) {
+    private List<UUID> scopeIds(String... claimNames) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !(authentication.getPrincipal() instanceof Jwt jwt)) return false;
-        Object claim = jwt.getClaims().get(name);
-        return claim instanceof Collection<?> values ? values.stream().anyMatch(value -> id.toString().equals(String.valueOf(value))) : id.toString().equals(claim);
+        if (authentication == null || !(authentication.getPrincipal() instanceof Jwt jwt)) return List.of();
+        return AuthenticationClaims.scopeIds(jwt, claimNames);
     }
 }

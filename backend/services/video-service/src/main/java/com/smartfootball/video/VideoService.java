@@ -5,6 +5,7 @@ import com.smartfootball.common.security.AccessControl;
 import com.smartfootball.common.tenant.TenantContext;
 import com.smartfootball.common.messaging.EventPublisher;
 import java.io.*;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -84,7 +85,8 @@ public class VideoService {
         asset.title = upload.metadata().title().trim(); asset.category = upload.metadata().category().trim();
         asset.contentType = upload.contentType(); asset.sizeBytes = upload.sizeBytes(); asset.uploadedBy = access.subject();
         asset.objectKey = TenantContext.requireAcademyId() + "/" + asset.teamId + "/" + asset.getId();
-        asset.state = VideoAsset.State.UPLOADING; asset.expiresAt = Instant.now().plusSeconds(7 * 86400);
+        asset.state = VideoAsset.State.UPLOADING;
+        asset.expiresAt = Instant.now().plus(Duration.ofDays(7));
         asset.multipartUploadId = storage.startMultipart(asset.objectKey, asset.contentType);
         videos.save(asset); audit("video.upload.initiated", asset);
         return new VideoDtos.ResumableSession(asset.getId(), asset.multipartUploadId, PART_SIZE, asset.expiresAt);

@@ -2,6 +2,7 @@ package com.smartfootball.notification;
 
 import com.smartfootball.common.api.*;
 import com.smartfootball.common.security.AccessControl;
+import com.smartfootball.common.security.AuthenticationClaims;
 import java.time.Instant;
 import java.util.*;
 import org.springframework.data.domain.*;
@@ -32,8 +33,8 @@ class NotificationService {
         c.phone=Boolean.TRUE.equals(jwt.getClaimAsBoolean("phone_number_verified")) ? jwt.getClaimAsString("phone_number") : null;
         c.staff=authentication.getAuthorities().stream().anyMatch(a->Set.of("ROLE_ADMIN","ROLE_TECHNICAL_DIRECTOR","ROLE_COACH","ROLE_MEDICAL").contains(a.getAuthority()));
         c.parent=authentication.getAuthorities().stream().anyMatch(a->a.getAuthority().equals("ROLE_PARENT"));
-        c.teamIds=uuidClaims(jwt,"team_ids"); c.playerIds=uuidClaims(jwt,"player_ids");
-        String own=jwt.getClaimAsString("player_id"); if(own!=null) c.playerIds.add(UUID.fromString(own));
+        c.teamIds = new HashSet<>(AuthenticationClaims.scopeIds(jwt, "team_ids"));
+        c.playerIds = new HashSet<>(AuthenticationClaims.scopeIds(jwt, "player_ids", "player_id"));
         c.inAppEnabled=preferences.inApp(); c.emailEnabled=preferences.email(); c.pushEnabled=preferences.push(); c.smsEnabled=preferences.sms(); c.whatsappEnabled=preferences.whatsapp();
         if (!preferences.push()) c.pushToken = null;
         else if (preferences.pushToken() != null && !preferences.pushToken().isBlank()) c.pushToken = preferences.pushToken();
@@ -117,10 +118,6 @@ class NotificationService {
         deliveries.flush();
     }
     private AnnouncementView view(Announcement a) { return new AnnouncementView(a.getId(),a.operationId,a.teamId,a.authorSubject,a.title,a.body,a.kind,a.getCreatedAt(),deliveries.findByAnnouncementId(a.getId()).stream().map(DeliveryView::of).toList()); }
-    private static Set<UUID> uuidClaims(Jwt jwt,String name) {
-        List<String> values=jwt.getClaimAsStringList(name); if(values==null) return new HashSet<>();
-        return new HashSet<>(values.stream().map(UUID::fromString).toList());
-    }
     private static String channels(Set<NotificationChannel> channels) { return channels.stream().map(Enum::name).sorted().collect(java.util.stream.Collectors.joining(",")); }
     List<ContactSummary> directory(UUID teamId) { return contacts.team(teamId).stream().filter(c->access.isStaff() ? c.parent : c.staff).map(c->new ContactSummary(c.subject,c.staff,c.parent)).toList(); }
     private static Pageable page(int page,int size) { if(page<0 || size<1 || size>100) throw new IllegalArgumentException("page must be nonnegative and size between 1 and 100"); return PageRequest.of(page,size); }

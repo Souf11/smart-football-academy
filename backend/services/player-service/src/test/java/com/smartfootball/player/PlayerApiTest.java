@@ -96,8 +96,12 @@ class PlayerApiTest {
                 .andExpect(jsonPath("$.content[0].id").value(preregistration.path("id").asText()));
         mvc.perform(get("/api/v1/players/mine").with(as("PLAYER"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(0));
-        mvc.perform(get("/api/v1/players/mine").with(as("PLAYER", List.of(), List.of(unrelated)))).andExpect(status().isOk())
+        var claimedPlayer = jwt().jwt(j -> j.subject("test-PLAYER").claim("academy_id", academy.toString())
+                        .claim("player_id", unrelated.toString().toUpperCase(Locale.ROOT)).claim("player_ids", List.of("old-player-id")))
+                .authorities(new SimpleGrantedAuthority("ROLE_PLAYER"));
+        mvc.perform(get("/api/v1/players/mine").with(claimedPlayer)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1)).andExpect(jsonPath("$.content[0].id").value(unrelated.toString()));
+        mvc.perform(get("/api/v1/players/" + unrelated).with(claimedPlayer)).andExpect(status().isOk());
         mvc.perform(get("/api/v1/players").with(as("PARENT"))).andExpect(status().isForbidden());
         academy = UUID.randomUUID();
         mvc.perform(get("/api/v1/players/mine").with(as("PARENT", List.of(), List.of(unrelated)))).andExpect(status().isOk())

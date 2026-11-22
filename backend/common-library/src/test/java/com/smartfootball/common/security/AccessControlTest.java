@@ -19,18 +19,25 @@ class AccessControlTest {
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt, new KeycloakRolesConverter().convert(jwt)));
     }
     @Test void parentCanAccessOnlyLinkedChildren() {
-        UUID child = UUID.randomUUID();
-        authenticate("PARENT", Map.of("player_ids", List.of(child.toString())));
+        UUID child = UUID.fromString("d2ba2ae3-ce44-47d5-95e1-2861eb9dec7b");
+        UUID otherChild = UUID.randomUUID();
+        authenticate("PARENT", Map.of("player_ids", List.of(child.toString().toUpperCase(Locale.ROOT), "1-1-1-1-1"),
+                "player_id", otherChild.toString()));
         assertThat(access.isFamilyOf(child)).isTrue();
+        assertThat(access.isFamilyOf(otherChild)).isTrue();
+        assertThat(access.isFamilyOf(UUID.fromString("00000001-0001-0001-0001-000000000001"))).isFalse();
         assertThat(access.canAccessPlayer(UUID.randomUUID())).isFalse();
         assertThat(access.isStaff()).isFalse();
     }
     @Test void coachMustHaveAnExplicitTeamAssignment() {
         UUID team = UUID.randomUUID();
-        authenticate("COACH", Map.of("team_ids", List.of(team.toString())));
+        UUID player = UUID.randomUUID();
+        authenticate("COACH", Map.of("team_ids", List.of(team.toString().toUpperCase(Locale.ROOT), "legacy-team"),
+                "player_id", player.toString()));
+        assertThat(access.assignedTeamIds()).containsExactly(team);
         assertThat(access.canAccessTeam(team)).isTrue();
         assertThat(access.canAccessTeam(UUID.randomUUID())).isFalse();
-        assertThat(access.canAccessPlayer(UUID.randomUUID())).isFalse();
+        assertThat(access.canAccessPlayer(player)).isFalse();
     }
     @Test void administrationDoesNotImplyFamilyOrMedicalEntitlement() {
         authenticate("ADMIN", Map.of());

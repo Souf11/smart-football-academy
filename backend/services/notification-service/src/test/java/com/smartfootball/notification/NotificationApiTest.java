@@ -85,6 +85,18 @@ class NotificationApiTest {
         mvc.perform(get("/api/v1/notifications/unread").with(parent())).andExpect(jsonPath("$.unread").value(0));
         mvc.perform(get("/api/v1/notifications").with(parent())).andExpect(jsonPath("$.totalElements").value(0));
     }
+    @Test void registersPreferencesWithMalformedLegacyScopeClaims() throws Exception {
+        UUID player = UUID.fromString("d2ba2ae3-ce44-47d5-95e1-2861eb9dec7b");
+        var parent = jwt().jwt(j -> j.subject("legacy-parent").claim("academy_id", tenant.toString())
+                        .claim("team_ids", List.of(team.toString().toUpperCase(Locale.ROOT), "legacy-team"))
+                        .claim("player_ids", List.of(player.toString().toUpperCase(Locale.ROOT), "1-1-1-1-1"))
+                        .claim("player_id", "legacy-player"))
+                .authorities(new SimpleGrantedAuthority("ROLE_PARENT"));
+        register(parent);
+        mvc.perform(get("/api/v1/notifications/preferences").with(parent)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.teamIds.length()").value(1)).andExpect(jsonPath("$.teamIds[0]").value(team.toString()))
+                .andExpect(jsonPath("$.playerIds.length()").value(1)).andExpect(jsonPath("$.playerIds[0]").value(player.toString()));
+    }
     @Test void preservesDeviceRegistrationWhenAnotherClientUpdatesPreferences() throws Exception {
         mvc.perform(put("/api/v1/notifications/preferences").with(parent()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"inApp\":true,\"push\":true,\"pushToken\":\"device-token\"}")).andExpect(status().isOk());

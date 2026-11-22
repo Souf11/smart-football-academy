@@ -5,7 +5,6 @@ import com.smartfootball.common.tenant.TenantContext;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.Jwt;
 import java.util.*;
-import java.util.stream.Stream;
 
 /** UI identity projection; every role and scope comes from the verified authentication. */
 public record AuthenticatedUserView(String id, String firstName, String lastName, String email, String phone,
@@ -35,8 +34,7 @@ public record AuthenticatedUserView(String id, String firstName, String lastName
         catch (IllegalArgumentException invalid) { return null; }
     }
     private static List<String> scope(Jwt token, String... keys) {
-        return Stream.of(keys).flatMap(key -> AuthenticationClaims.scopeIds(token, key).stream())
-                .distinct().map(UUID::toString).toList();
+        return AuthenticationClaims.scopeIds(token, keys).stream().map(UUID::toString).toList();
     }
     void addTo(Map<String, Object> response) {
         response.put("id", id); response.put("firstName", firstName); response.put("lastName", lastName);
