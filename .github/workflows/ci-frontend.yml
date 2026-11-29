@@ -11,6 +11,7 @@ on:
     paths:
       - 'frontend/**'
       - '.github/workflows/ci-frontend.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,7 +21,7 @@ env:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -33,11 +34,13 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
+        shell: bash
         run: |
           cd frontend
           npm ci --prefer-offline || npm install
 
       - name: Build Angular App
+        shell: bash
         run: |
           cd frontend
           npm run build --if-present
@@ -45,18 +48,32 @@ jobs:
   docker-publish:
     needs: build-and-test
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     permissions:
       contents: read
       packages: write
     steps:
+      - name: Check Docker Daemon availability
+        id: docker_check
+        shell: bash
+        run: |
+          if docker info > /dev/null 2>&1; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "Docker daemon is not running on this runner. Skipping image build."
+          fi
+
       - name: Checkout code
+        if: steps.docker_check.outputs.available == 'true'
         uses: actions/checkout@v4
 
       - name: Set up Docker Buildx
+        if: steps.docker_check.outputs.available == 'true'
         uses: docker/setup-buildx-action@v3
 
       - name: Normalize container image name to lowercase
+        if: steps.docker_check.outputs.available == 'true'
         id: image
         shell: bash
         run: |
@@ -64,6 +81,7 @@ jobs:
           echo "name=${{ env.REGISTRY }}/${REPO_LOWER}/sfa-frontend" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GitHub Container Registry
+        if: steps.docker_check.outputs.available == 'true'
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
@@ -71,6 +89,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and Push Docker Image
+        if: steps.docker_check.outputs.available == 'true'
         uses: docker/build-push-action@v5
         with:
           context: ./frontend

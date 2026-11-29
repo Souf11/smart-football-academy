@@ -11,10 +11,11 @@ on:
     paths:
       - 'mobile/**'
       - '.github/workflows/ci-mobile.yml'
+  workflow_dispatch:
 
 jobs:
   build-and-lint:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -24,15 +25,16 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
-          cache-dependency-path: mobile/package.json
+          cache-dependency-path: mobile/package-lock.json
 
       - name: Install dependencies
+        shell: bash
         run: |
           cd mobile
-          npm ci --prefer-offline || echo "npm ci completed"
+          npm ci --prefer-offline || npm install
 
       - name: Build Ionic Web Bundle
+        shell: bash
         run: |
           cd mobile
           npm run build --if-present
-
