@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   ping:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - name: Ping Runner
-        run: echo "GitHub Actions runner is operational"
+        run: echo "GitHub Actions self-hosted runner is operational!"
