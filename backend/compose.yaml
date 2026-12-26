@@ -395,6 +395,33 @@ services:
       rabbitmq:
         condition: service_healthy
     restart: unless-stopped
+  ai-engine:
+    build:
+      context: ../ai-engine
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: '5672'
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-academy}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      MINIO_BUCKET: sfa-videos
+      REDIS_HOST: redis
+      REDIS_PORT: '6379'
+      ENABLE_WORKER: 'true'
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      storage-init:
+        condition: service_completed_successfully
+    ports:
+    - ${AI_ENGINE_PUBLISH_PORT:-8000}:8000
+    restart: unless-stopped
   api-gateway:
     build:
       context: .

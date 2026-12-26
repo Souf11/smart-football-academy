@@ -1,0 +1,126 @@
+"""Unit tests for the AI Engine FastAPI service, CV pipeline, and RabbitMQ contract."""
+
+import json
+from pathlib import Path
+from unittest.mock import MagicMock
+from uuid import uuid4
+
+import cv2
+import numpy as np
+from fastapi.testclient import TestClient
+
+from app.api.main import app
+from app.core.config import Settings
+from app.models.events import AnalysisCompletedEvent, AnalysisFailedEvent
+from app.pipelines.video_analyzer import analyze_video
+from app.workers.analysis_worker import AnalysisWorker
+
+
+def _create_synthetic_video(path: Path, frames: int = 16) -> Path:
+    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+    writer = cv2.VideoWriter(str(path), fourcc, 8.0, (320, 180))
+    for i in range(frames):
+        frame = np.zeros((180, 320, 3), dtype=np.uint8)
+        frame[:, :] = (34, 139, 34)  # green pitch background
+        cx = 40 + i * 12
+        cy = 90 + (i % 4) * 5
+        cv2.circle(frame, (cx, cy), 12, (255, 255, 255), -1)
+        writer.write(frame)
+    writer.release()
+    return path
+
+
+def test_health_endpoint() -> None:
+    with TestClient(app) as client:
+        response = client.get("/health")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+    assert "modelVersion" in body
+
+
+def test_analyze_video_produces_valid_player_results(tmp_path: Path) -> None:
+    video_path = _create_synthetic_video(tmp_path / "sample.mp4")
+    settings = Settings(enable_worker=False, sample_fps=8.0)
+
+    results = analyze_video(
+        video_path=video_path,
+        team_id=uuid4(),
+        title="U15 Training",
+        category="U15",
+        settings=settings,
+    )
+
+    assert len(results) >= 1
+    for player in results:
+        assert 1 <= player.jerseyNumber <= 99
+        assert 0.0 <= player.distanceKm <= 30.0
+        assert 0.0 <= player.topSpeedKmh <= 60.0
+        assert 0.0 <= player.confidence <= 1.0
+        assert len(player.heatZones) >= 1
+
+
+def test_worker_process_message_and_deduplication(tmp_path: Path) -> None:
+    video_path = _create_synthetic_video(tmp_path / "clip.mp4")
+    settings = Settings(enable_worker=False, sample_fps=8.0)
+    worker = AnalysisWorker(settings)
+    worker._redis = MagicMock()
+    worker._redis.set.side_effect = [True, False]
+    worker._storage = MagicMock()
+    worker._storage.download_to_file.side_effect = lambda _key, dest: dest.write_bytes(video_path.read_bytes()) or dest
+
+    job_id = str(uuid4())
+    payload = json.dumps(
+        {
+            "schemaVersion": 1,
+            "eventId": job_id,
+            "type": "analysis.requested",
+            "academyId": str(uuid4()),
+            "jobId": job_id,
+            "videoId": str(uuid4()),
+            "teamId": str(uuid4()),
+            "title": "U17 Match",
+            "category": "U17",
+            "objectKey": "academy/team/video.mp4",
+            "createdAt": "2026-12-25T10:00:00Z",
+        }
+    ).encode("utf-8")
+
+    routing_key, event = worker.process_message(payload)
+    assert routing_key == "analysis.completed"
+    validated = AnalysisCompletedEvent.model_validate(event)
+    assert str(validated.jobId) == job_id
+
+    dup_key, _ = worker.process_message(payload)
+    assert dup_key == "duplicate"
+
+
+def test_worker_emits_failed_event_on_download_error() -> None:
+    settings = Settings(enable_worker=False)
+    worker = AnalysisWorker(settings)
+    worker._redis = MagicMock()
+    worker._redis.set.return_value = True
+    worker._storage = MagicMock()
+    worker._storage.download_to_file.side_effect = RuntimeError("MinIO object missing")
+
+    job_id = str(uuid4())
+    payload = json.dumps(
+        {
+            "schemaVersion": 1,
+            "eventId": job_id,
+            "type": "analysis.requested",
+            "academyId": str(uuid4()),
+            "jobId": job_id,
+            "videoId": str(uuid4()),
+            "teamId": str(uuid4()),
+            "title": "U17 Match",
+            "category": "U17",
+            "objectKey": "academy/team/missing.mp4",
+            "createdAt": "2026-12-25T10:00:00Z",
+        }
+    ).encode("utf-8")
+
+    routing_key, event = worker.process_message(payload)
+    assert routing_key == "analysis.failed"
+    validated = AnalysisFailedEvent.model_validate(event)
+    assert str(validated.jobId) == job_id

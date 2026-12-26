@@ -1,0 +1,181 @@
+"""RabbitMQ worker consuming `sfa.analysis.requests` and publishing v1 analysis results."""
+
+from __future__ import annotations
+
+import json
+import logging
+import tempfile
+import threading
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from uuid import uuid4
+
+import pika
+import redis
+
+from app.core.config import Settings
+from app.core.storage import VideoStorageClient
+from app.models.events import AnalysisCompletedEvent, AnalysisFailedEvent, AnalysisRequestedEvent
+from app.pipelines.video_analyzer import analyze_video
+
+logger = logging.getLogger(__name__)
+
+
+class AnalysisWorker:
+    """Background RabbitMQ consumer that processes video analysis jobs."""
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+        self._storage = VideoStorageClient(settings)
+        self._stop_event = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._local_seen: set[str] = set()
+        self._redis = redis.Redis(
+            host=settings.redis_host,
+            port=settings.redis_port,
+            db=settings.redis_db,
+            decode_responses=True,
+            socket_connect_timeout=2,
+            socket_timeout=2,
+        )
+        self.connected = False
+        self.processed_count = 0
+        self.failed_count = 0
+
+    def start(self) -> None:
+        """Start the consumer loop in a daemon thread."""
+        if self._thread and self._thread.is_alive():
+            return
+        self._stop_event.clear()
+        self._thread = threading.Thread(target=self._run_loop, name="sfa-ai-worker", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        """Signal the consumer thread to stop."""
+        self._stop_event.set()
+        if self._thread and self._thread.is_alive():
+            self._thread.join(timeout=5)
+
+    def _is_duplicate_job(self, job_id: str) -> bool:
+        key = f"sfa:ai:job:{job_id}"
+        try:
+            acquired = self._redis.set(key, "1", nx=True, ex=self._settings.job_dedup_ttl_seconds)
+            return not bool(acquired)
+        except Exception as exc:
+            logger.warning("Redis deduplication unavailable (%s); using in-memory set", exc)
+            if job_id in self._local_seen:
+                return True
+            self._local_seen.add(job_id)
+            return False
+
+    def _publish_event(self, channel: pika.adapters.blocking_connection.BlockingChannel, routing_key: str, payload: dict) -> None:
+        body = json.dumps(payload, default=str).encode("utf-8")
+        properties = pika.BasicProperties(
+            content_type="application/json",
+            delivery_mode=2,
+            message_id=str(payload["eventId"]),
+        )
+        channel.basic_publish(
+            exchange=self._settings.analysis_exchange,
+            routing_key=routing_key,
+            body=body,
+            properties=properties,
+            mandatory=False,
+        )
+
+    def process_message(self, raw_body: bytes) -> tuple[str, dict]:
+        """Parse an `analysis.requested` event, run CV pipeline, and return `(routing_key, event_dict)`."""
+        request = AnalysisRequestedEvent.model_validate_json(raw_body)
+        if self._is_duplicate_job(str(request.jobId)):
+            logger.info("Skipping duplicate jobId=%s", request.jobId)
+            return ("duplicate", {})
+
+        try:
+            with tempfile.TemporaryDirectory(prefix="sfa-video-") as tmp_dir:
+                local_file = Path(tmp_dir) / f"{request.videoId}.mp4"
+                self._storage.download_to_file(request.objectKey, local_file)
+                players = analyze_video(
+                    video_path=local_file,
+                    team_id=request.teamId,
+                    title=request.title,
+                    category=request.category,
+                    settings=self._settings,
+                )
+
+            completed = AnalysisCompletedEvent(
+                eventId=uuid4(),
+                academyId=request.academyId,
+                jobId=request.jobId,
+                videoId=request.videoId,
+                teamId=request.teamId,
+                completedAt=datetime.now(timezone.utc),
+                modelVersion=self._settings.model_version,
+                players=players,
+            )
+            self.processed_count += 1
+            return ("analysis.completed", completed.model_dump(mode="json"))
+        except Exception as exc:
+            logger.exception("Analysis failed for jobId=%s: %s", request.jobId, exc)
+            self.failed_count += 1
+            failed = AnalysisFailedEvent(
+                eventId=uuid4(),
+                academyId=request.academyId,
+                jobId=request.jobId,
+                videoId=request.videoId,
+                teamId=request.teamId,
+                completedAt=datetime.now(timezone.utc),
+                modelVersion=self._settings.model_version,
+                reason=str(exc)[:500],
+            )
+            return ("analysis.failed", failed.model_dump(mode="json"))
+
+    def _on_message(self, channel, method, _properties, body: bytes) -> None:
+        try:
+            routing_key, payload = self.process_message(body)
+            if routing_key != "duplicate":
+                self._publish_event(channel, routing_key, payload)
+            channel.basic_ack(delivery_tag=method.delivery_tag)
+        except Exception as exc:
+            logger.error("Rejecting invalid message to DLQ: %s", exc)
+            channel.basic_nack(delivery_tag=method.delivery_tag, requeue=False)
+
+    def _run_loop(self) -> None:
+        credentials = pika.PlainCredentials(self._settings.rabbitmq_username, self._settings.rabbitmq_password)
+        params = pika.ConnectionParameters(
+            host=self._settings.rabbitmq_host,
+            port=self._settings.rabbitmq_port,
+            virtual_host=self._settings.rabbitmq_vhost,
+            credentials=credentials,
+            heartbeat=60,
+            blocked_connection_timeout=300,
+        )
+
+        while not self._stop_event.is_set():
+            connection = None
+            try:
+                connection = pika.BlockingConnection(params)
+                channel = connection.channel()
+                channel.exchange_declare(exchange=self._settings.analysis_exchange, exchange_type="topic", durable=True)
+                channel.queue_declare(queue=self._settings.analysis_request_queue, durable=True, arguments={
+                    "x-dead-letter-exchange": "sfa.analysis.dead",
+                    "x-dead-letter-routing-key": self._settings.analysis_request_queue,
+                })
+                channel.basic_qos(prefetch_count=1)
+                channel.basic_consume(queue=self._settings.analysis_request_queue, on_message_callback=self._on_message)
+                self.connected = True
+                logger.info("AI worker connected to RabbitMQ queue %s", self._settings.analysis_request_queue)
+
+                while not self._stop_event.is_set():
+                    connection.process_data_events(time_limit=1.0)
+            except Exception as exc:
+                self.connected = False
+                logger.warning("RabbitMQ worker disconnected (%s); retrying in 5s", exc)
+                time.sleep(5)
+            finally:
+                self.connected = False
+                if connection and connection.is_open:
+                    try:
+                        connection.close()
+                    except Exception:
+                        pass
