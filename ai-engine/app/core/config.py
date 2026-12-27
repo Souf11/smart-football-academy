@@ -21,7 +21,9 @@ class Settings(BaseSettings):
     rabbitmq_password: str = "academy"
     rabbitmq_vhost: str = "/"
     analysis_exchange: str = "sfa.analysis.events"
+    dead_letter_exchange: str = "sfa.analysis.dead"
     analysis_request_queue: str = "sfa.analysis.requests"
+    analysis_request_routing_key: str = "analysis.requested"
 
     # MinIO / S3
     minio_endpoint: str = "minio:9000"

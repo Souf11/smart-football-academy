@@ -1,9 +1,12 @@
 """Unit tests for the AI Engine FastAPI service, CV pipeline, and RabbitMQ contract."""
 
 import json
+import os
 from pathlib import Path
 from unittest.mock import MagicMock
 from uuid import uuid4
+
+os.environ.setdefault("ENABLE_WORKER", "false")
 
 import cv2
 import numpy as np
@@ -124,3 +127,25 @@ def test_worker_emits_failed_event_on_download_error() -> None:
     assert routing_key == "analysis.failed"
     validated = AnalysisFailedEvent.model_validate(event)
     assert str(validated.jobId) == job_id
+
+
+def test_worker_declares_complete_rabbitmq_topology() -> None:
+    settings = Settings(enable_worker=False)
+    worker = AnalysisWorker(settings)
+    channel = MagicMock()
+
+    worker._declare_topology(channel)
+
+    channel.exchange_declare.assert_any_call(exchange="sfa.analysis.events", exchange_type="topic", durable=True)
+    channel.exchange_declare.assert_any_call(exchange="sfa.analysis.dead", exchange_type="direct", durable=True)
+    channel.queue_declare.assert_any_call(queue="sfa.analysis.requests.dead", durable=True)
+    channel.queue_bind.assert_any_call(
+        exchange="sfa.analysis.dead",
+        queue="sfa.analysis.requests.dead",
+        routing_key="sfa.analysis.requests",
+    )
+    channel.queue_bind.assert_any_call(
+        exchange="sfa.analysis.events",
+        queue="sfa.analysis.requests",
+        routing_key="analysis.requested",
+    )
