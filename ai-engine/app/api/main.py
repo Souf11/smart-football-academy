@@ -51,6 +51,8 @@ def ready() -> dict:
         "status": "ready" if (not settings.enable_worker or worker.connected) else "connecting",
         "workerEnabled": settings.enable_worker,
         "rabbitConnected": worker.connected,
+        "exchange": settings.analysis_exchange,
+        "queue": settings.analysis_request_queue,
         "processedJobs": worker.processed_count,
         "failedJobs": worker.failed_count,
     }
