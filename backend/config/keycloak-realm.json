@@ -24,6 +24,15 @@
         "name": "SFA_STAFF"
       },
       {
+        "name": "SUPER_ADMIN",
+        "composite": true,
+        "composites": {
+          "realm": [
+            "SFA_STAFF"
+          ]
+        }
+      },
+      {
         "name": "ADMIN",
         "composite": true,
         "composites": {
@@ -73,6 +82,9 @@
       },
       {
         "name": "PARENT"
+      },
+      {
+        "name": "SCOUT"
       }
     ]
   },

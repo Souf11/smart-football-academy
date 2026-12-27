@@ -8,7 +8,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import java.util.*;
 
 public class KeycloakRolesConverter implements Converter<Jwt, Collection<GrantedAuthority>> {
-    private static final Set<String> ALLOWED = Set.of("SUPER_ADMIN", "ADMIN", "TECHNICAL_DIRECTOR", "COACH", "MEDICAL", "ANALYST", "PLAYER", "PARENT", "SCOUT");
+    private static final Set<String> ALLOWED = Set.of("SFA_STAFF", "SUPER_ADMIN", "ADMIN", "TECHNICAL_DIRECTOR", "COACH", "MEDICAL", "ANALYST", "PLAYER", "PARENT", "SCOUT");
     @Override public Collection<GrantedAuthority> convert(Jwt jwt) {
         Set<GrantedAuthority> authorities = new HashSet<>(new JwtGrantedAuthoritiesConverter().convert(jwt));
         Object access = jwt.getClaims().get("realm_access");

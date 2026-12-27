@@ -1,4 +1,13 @@
 spring:
+  data:
+    web:
+      pageable:
+        max-page-size: 100
+        default-page-size: 20
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
   application:
     name: player-service
   datasource:
@@ -38,11 +47,6 @@ spring:
           initial-interval: 1000
           max-attempts: 5
           multiplier: 2
-  data:
-    redis:
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
-      password: ${REDIS_PASSWORD:}
   servlet:
     multipart:
       max-file-size: ${MAX_UPLOAD_SIZE:8GB}
