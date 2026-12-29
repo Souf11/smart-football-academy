@@ -157,4 +157,21 @@ class VideoApiIntegrationTest {
         verify(storage).delete(argThat(key -> key.endsWith(id.toString())));
         TenantContext.runAs(academy, () -> assertThat(videos.findById(id).orElseThrow().state).isEqualTo(VideoAsset.State.DELETED));
     }
+    @Test void retentionContinuesWhenOneObjectCannotBeDeleted() throws Exception {
+        UUID blocked = upload(), expired = upload();
+        jdbc.update("update video_asset set created_at = ? where academy_id = ?",
+                java.sql.Timestamp.from(Instant.now().minusSeconds(400 * 86400L)), academy);
+        doThrow(new IllegalStateException("storage unavailable")).when(storage).delete(argThat(key -> key != null && key.endsWith(blocked.toString())));
+        TenantOperations tenants = mock(TenantOperations.class);
+        doAnswer(call -> {
+            java.util.function.Consumer<UUID> callback = call.getArgument(0);
+            TenantContext.runAs(academy, () -> callback.accept(academy));
+            return null;
+        }).when(tenants).forEachTenant(any());
+        new VideoRetention(videos, storage, tenants, transaction, events, policy).purge();
+        TenantContext.runAs(academy, () -> {
+            assertThat(videos.findById(blocked).orElseThrow().state).isEqualTo(VideoAsset.State.READY);
+            assertThat(videos.findById(expired).orElseThrow().state).isEqualTo(VideoAsset.State.DELETED);
+        });
+    }
 }
