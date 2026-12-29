@@ -161,4 +161,11 @@ class TrainingApiTest {
         mvc.perform(get("/api/v1/trainings/summary").param("teamId",team.toString()).with(user("ADMIN",UUID.randomUUID(),team)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.markedAttendanceCount").value(0)).andExpect(jsonPath("$.attendanceRatePct").doesNotExist());
     }
+    @Test void libraryExerciseCannotBeRemovedThroughASession() throws Exception {
+        String session=createSession().get("id").asText();
+        String exercise=json.readTree(mvc.perform(post("/api/v1/exercises").with(coach()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"Rondo\",\"instructions\":\"Keep the ball\",\"durationMinutes\":10,\"sequence\":0}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(delete("/api/v1/trainings/"+session+"/drills/"+exercise).with(coach())).andExpect(status().isNotFound());
+    }
 }
