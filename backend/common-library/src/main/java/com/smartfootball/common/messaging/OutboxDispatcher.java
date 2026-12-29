@@ -17,6 +17,8 @@ import java.util.concurrent.TimeUnit;
 @Component
 public class OutboxDispatcher {
     private static final Logger LOG = LoggerFactory.getLogger(OutboxDispatcher.class);
+    /** About 20 minutes of backoff: enough for a new consumer to declare its queue during a deployment. */
+    static final int MAX_UNROUTED_ATTEMPTS = 8;
     private final TenantOperations tenants;
     private final OutboxRepository outbox;
     private final RabbitTemplate rabbit;
@@ -39,7 +41,13 @@ public class OutboxDispatcher {
                     var correlation = new CorrelationData(event.getId().toString());
                     rabbit.convertAndSend(MessagingConfiguration.DOMAIN_EXCHANGE, event.eventType, envelope, correlation);
                     var confirm = correlation.getFuture().get(5, TimeUnit.SECONDS);
-                    if (!confirm.isAck() || correlation.getReturned() != null) throw new IllegalStateException("Broker did not route and confirm the event.");
+                    if (!confirm.isAck()) throw new IllegalStateException("Broker did not confirm the event.");
+                    if (correlation.getReturned() != null) {
+                        // Many event types have no subscriber; retrying them forever would starve deliverable events.
+                        if (event.attempts + 1 < MAX_UNROUTED_ATTEMPTS) throw new IllegalStateException("Broker did not route the event.");
+                        event.attempts++;
+                        LOG.info("Domain event {} of type {} has no subscriber; closing it after {} attempts", event.getId(), event.eventType, event.attempts);
+                    }
                     event.publishedAt = Instant.now();
                 } catch (Exception e) {
                     if (e instanceof InterruptedException) Thread.currentThread().interrupt();
