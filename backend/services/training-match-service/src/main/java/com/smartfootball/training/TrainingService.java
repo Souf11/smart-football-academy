@@ -70,7 +70,7 @@ class TrainingService {
         return DrillView.of(drills.saveAndFlush(d));
     }
     @Transactional void removeDrill(UUID id, UUID drillId) {
-        activeSession(id); Drill d=drills.findById(drillId).filter(x -> x.sessionId.equals(id)).orElseThrow(() -> new NotFoundException("Drill not found")); drills.delete(d);
+        activeSession(id); Drill d=drills.findById(drillId).filter(x -> id.equals(x.sessionId)).orElseThrow(() -> new NotFoundException("Drill not found")); drills.delete(d);
     }
     List<AttendanceView> attendance(UUID id) { findSession(id); return attendance.findBySessionIdOrderByPlayerId(id).stream().map(AttendanceView::of).toList(); }
     AttendanceExport attendanceExport(UUID id) {
