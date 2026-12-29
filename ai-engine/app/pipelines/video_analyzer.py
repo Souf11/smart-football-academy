@@ -47,11 +47,17 @@ def _load_yolo_model(weights_path: str):
 
         return YOLO(weights_path)
     except Exception as exc:  # pragma: no cover - optional GPU dependency
-        logger.warning("Could not load YOLO weights (%s), falling back to OpenCV tracker: %s", weights_path, exc)
+        logger.warning(
+            "Could not load YOLO weights (%s), falling back to OpenCV tracker: %s",
+            weights_path,
+            exc,
+        )
         return None
 
 
-def _detect_centroids_opencv(fg_mask: np.ndarray, width: int, height: int) -> list[tuple[float, float]]:
+def _detect_centroids_opencv(
+    fg_mask: np.ndarray, width: int, height: int
+) -> list[tuple[float, float]]:
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
     cleaned = cv2.morphologyEx(fg_mask, cv2.MORPH_OPEN, kernel)
     contours, _ = cv2.findContours(cleaned, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -79,7 +85,9 @@ def _detect_centroids_yolo(model, frame: np.ndarray) -> list[tuple[float, float]
     return centroids[:30]
 
 
-def _build_heat_zones(positions: list[tuple[float, float]], width: int, height: int) -> list[HeatZone]:
+def _build_heat_zones(
+    positions: list[tuple[float, float]], width: int, height: int
+) -> list[HeatZone]:
     if not positions or width <= 0 or height <= 0:
         return [HeatZone(x=50.0, y=50.0, intensity=0.5)]
 
@@ -101,8 +109,10 @@ def _build_heat_zones(positions: list[tuple[float, float]], width: int, height: 
     return zones
 
 
-def analyze_video(video_path: Path, team_id: UUID, title: str, category: str, settings: Settings) -> list[PlayerResult]:
-    """Run frame sampling and player tracking on `video_path`, returning validated PlayerResult items."""
+def analyze_video(
+    video_path: Path, team_id: UUID, title: str, category: str, settings: Settings
+) -> list[PlayerResult]:
+    """Run frame sampling and player tracking on `video_path`, returning validated results."""
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         raise ValueError(f"Unable to open video file: {video_path}")
@@ -117,7 +127,9 @@ def analyze_video(video_path: Path, team_id: UUID, title: str, category: str, se
         dt_seconds = frame_step / native_fps
 
         yolo_model = _load_yolo_model(settings.yolo_weights_path)
-        bg_subtractor = cv2.createBackgroundSubtractorMOG2(history=120, varThreshold=32, detectShadows=False)
+        bg_subtractor = cv2.createBackgroundSubtractorMOG2(
+            history=120, varThreshold=32, detectShadows=False
+        )
 
         tracks: dict[int, _TrackState] = {}
         next_track_id = 1
@@ -161,7 +173,9 @@ def analyze_video(video_path: Path, team_id: UUID, title: str, category: str, se
                         continue
                     tid = next_track_id
                     next_track_id += 1
-                    tracks[tid] = _TrackState(track_id=tid, last_x=cx, last_y=cy, positions=[(cx, cy)])
+                    tracks[tid] = _TrackState(
+                        track_id=tid, last_x=cx, last_y=cy, positions=[(cx, cy)]
+                    )
                     used_tracks.add(tid)
                 else:
                     state = tracks[best_id]
@@ -194,8 +208,15 @@ def analyze_video(video_path: Path, team_id: UUID, title: str, category: str, se
     )[:22]
 
     if not significant_tracks:
-        # Fallback single summary track for short/static clips so analytics-service validation passes.
-        significant_tracks = [_TrackState(track_id=1, last_x=width / 2.0, last_y=height / 2.0, positions=[(width / 2.0, height / 2.0)])]
+        # Fallback single track for short/static clips so analytics-service validation passes.
+        significant_tracks = [
+            _TrackState(
+                track_id=1,
+                last_x=width / 2.0,
+                last_y=height / 2.0,
+                positions=[(width / 2.0, height / 2.0)],
+            )
+        ]
 
     pipeline_mode = "YOLOv8" if settings.yolo_weights_path else "OpenCV-MOG2"
     results: list[PlayerResult] = []
@@ -205,7 +226,9 @@ def analyze_video(video_path: Path, team_id: UUID, title: str, category: str, se
         player_uuid = uuid5(PLAYER_NAMESPACE, f"{team_id}:{tracking_id}")
         distance_km = round(_clamp(state.distance_m / 1000.0, 0.0, 30.0), 3)
         top_speed = round(_clamp(state.max_speed_kmh, 0.0, 60.0), 2)
-        confidence = round(_clamp(0.55 + min(0.4, state.frames_seen / max(10, sampled_frames)), 0.5, 0.98), 3)
+        confidence = round(
+            _clamp(0.55 + min(0.4, state.frames_seen / max(10, sampled_frames)), 0.5, 0.98), 3
+        )
 
         results.append(
             PlayerResult(
@@ -224,7 +247,8 @@ def analyze_video(video_path: Path, team_id: UUID, title: str, category: str, se
                 aiSummary=(
                     f"{pipeline_mode} tracking on '{title}' ({category}): "
                     f"observed across {state.frames_seen} sampled frames, "
-                    f"distance {distance_km:.2f} km, peak speed {top_speed:.1f} km/h, {state.sprints} sprints. "
+                    f"distance {distance_km:.2f} km, peak speed {top_speed:.1f} km/h, "
+                    f"{state.sprints} sprints. "
                     "Awaiting coach player identification."
                 ),
             )

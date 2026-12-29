@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from urllib.parse import urlparse
+
 from minio import Minio
 
 from app.core.config import Settings

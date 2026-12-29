@@ -69,7 +69,12 @@ class AnalysisWorker:
             self._local_seen.add(job_id)
             return False
 
-    def _publish_event(self, channel: pika.adapters.blocking_connection.BlockingChannel, routing_key: str, payload: dict) -> None:
+    def _publish_event(
+        self,
+        channel: pika.adapters.blocking_connection.BlockingChannel,
+        routing_key: str,
+        payload: dict,
+    ) -> None:
         body = json.dumps(payload, default=str).encode("utf-8")
         properties = pika.BasicProperties(
             content_type="application/json",
@@ -85,7 +90,7 @@ class AnalysisWorker:
         )
 
     def process_message(self, raw_body: bytes) -> tuple[str, dict]:
-        """Parse an `analysis.requested` event, run CV pipeline, and return `(routing_key, event_dict)`."""
+        """Parse an `analysis.requested` event, run the CV pipeline, and return its outcome."""
         request = AnalysisRequestedEvent.model_validate_json(raw_body)
         if self._is_duplicate_job(str(request.jobId)):
             logger.info("Skipping duplicate jobId=%s", request.jobId)
@@ -146,7 +151,9 @@ class AnalysisWorker:
         dlx = self._settings.dead_letter_exchange
         dlq = f"{request_queue}.dead"
 
-        channel.exchange_declare(exchange=self._settings.analysis_exchange, exchange_type="topic", durable=True)
+        channel.exchange_declare(
+            exchange=self._settings.analysis_exchange, exchange_type="topic", durable=True
+        )
         channel.exchange_declare(exchange=dlx, exchange_type="direct", durable=True)
         channel.queue_declare(queue=dlq, durable=True)
         channel.queue_bind(exchange=dlx, queue=dlq, routing_key=request_queue)
@@ -165,7 +172,9 @@ class AnalysisWorker:
         )
 
     def _run_loop(self) -> None:
-        credentials = pika.PlainCredentials(self._settings.rabbitmq_username, self._settings.rabbitmq_password)
+        credentials = pika.PlainCredentials(
+            self._settings.rabbitmq_username, self._settings.rabbitmq_password
+        )
         params = pika.ConnectionParameters(
             host=self._settings.rabbitmq_host,
             port=self._settings.rabbitmq_port,
@@ -182,9 +191,15 @@ class AnalysisWorker:
                 channel = connection.channel()
                 self._declare_topology(channel)
                 channel.basic_qos(prefetch_count=1)
-                channel.basic_consume(queue=self._settings.analysis_request_queue, on_message_callback=self._on_message)
+                channel.basic_consume(
+                    queue=self._settings.analysis_request_queue,
+                    on_message_callback=self._on_message,
+                )
                 self.connected = True
-                logger.info("AI worker connected to RabbitMQ queue %s", self._settings.analysis_request_queue)
+                logger.info(
+                    "AI worker connected to RabbitMQ queue %s",
+                    self._settings.analysis_request_queue,
+                )
 
                 while not self._stop_event.is_set():
                     connection.process_data_events(time_limit=1.0)
