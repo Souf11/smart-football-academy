@@ -70,7 +70,9 @@ def test_worker_process_message_and_deduplication(tmp_path: Path) -> None:
     worker._redis = MagicMock()
     worker._redis.set.side_effect = [True, False]
     worker._storage = MagicMock()
-    worker._storage.download_to_file.side_effect = lambda _key, dest: dest.write_bytes(video_path.read_bytes()) or dest
+    worker._storage.download_to_file.side_effect = lambda _key, dest: (
+        dest.write_bytes(video_path.read_bytes()) or dest
+    )
 
     job_id = str(uuid4())
     payload = json.dumps(
@@ -136,8 +138,12 @@ def test_worker_declares_complete_rabbitmq_topology() -> None:
 
     worker._declare_topology(channel)
 
-    channel.exchange_declare.assert_any_call(exchange="sfa.analysis.events", exchange_type="topic", durable=True)
-    channel.exchange_declare.assert_any_call(exchange="sfa.analysis.dead", exchange_type="direct", durable=True)
+    channel.exchange_declare.assert_any_call(
+        exchange="sfa.analysis.events", exchange_type="topic", durable=True
+    )
+    channel.exchange_declare.assert_any_call(
+        exchange="sfa.analysis.dead", exchange_type="direct", durable=True
+    )
     channel.queue_declare.assert_any_call(queue="sfa.analysis.requests.dead", durable=True)
     channel.queue_bind.assert_any_call(
         exchange="sfa.analysis.dead",
