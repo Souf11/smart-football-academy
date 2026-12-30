@@ -1,8 +1,11 @@
 """Configuration settings for the AI Engine."""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_WEIGHTS = Path(__file__).resolve().parents[2] / "models" / "sfa-players-v1.pt"
 
 
 class Settings(BaseSettings):
@@ -12,7 +15,7 @@ class Settings(BaseSettings):
 
     app_name: str = "smart-football-ai-engine"
     app_version: str = "1.0.0"
-    model_version: str = "sfa-cv-pipeline:1.0.0"
+    model_version: str = "sfa-player-tracking:2.0.0"
     log_level: str = "INFO"
 
     # RabbitMQ
@@ -41,9 +44,13 @@ class Settings(BaseSettings):
     max_job_attempts: int = 3
 
     # Pipeline tuning
-    yolo_weights_path: str = ""
-    sample_fps: float = 2.0
-    max_frames_to_process: int = 300
+    yolo_weights_path: str = str(DEFAULT_WEIGHTS)
+    inference_device: str = ""  # empty picks CUDA, then Apple GPU, then CPU
+    detection_confidence: float = 0.25
+    sample_fps: float = 5.0
+    # Stop reading a long video after this time and report the part that was covered.
+    # Keep it below video-service's result timeout (two hours by default).
+    max_processing_seconds: float = 5400.0
     default_sprint_kmh: float = 22.0
     default_high_intensity_kmh: float = 16.0
     enable_worker: bool = True

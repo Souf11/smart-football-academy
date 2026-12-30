@@ -56,6 +56,7 @@ class AnalysisPublisher {
                 .put("title", video.title).put("category", video.category)
                 .put("objectKey", video.objectKey).put("createdAt", job.getCreatedAt().toString());
         if (video.matchId != null) body.put("matchId", video.matchId.toString());
+        if (video.calibration != null) body.set("calibration", mapper.valueToTree(video.calibration));
         CorrelationData confirmation = new CorrelationData(job.getId().toString());
         MessageProperties properties = new MessageProperties();
         properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
@@ -101,6 +102,8 @@ class VideoResultListener {
             if (!type.equals("analysis.completed") && !type.equals("analysis.failed")) throw new IllegalArgumentException("Invalid result type");
             job.status = type.equals("analysis.completed") ? AnalysisJob.Status.SUCCEEDED : AnalysisJob.Status.FAILED;
             job.completedAt = Instant.now();
-            job.lastError = type.equals("analysis.failed") ? "Worker reported analysis failure" : null;
+            String reason = event.path("reason").asText("");
+            job.lastError = !type.equals("analysis.failed") ? null : reason.isBlank() ? "Worker reported analysis failure"
+                    : reason.substring(0, Math.min(500, reason.length()));
     }
 }

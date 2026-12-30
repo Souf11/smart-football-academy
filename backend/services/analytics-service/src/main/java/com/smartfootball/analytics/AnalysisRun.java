@@ -17,6 +17,9 @@ class AnalysisRun extends TenantEntity {
     @Column(nullable = false, length = 30) String category;
     @Column(nullable = false) Instant completedAt;
     @Column(nullable = false, length = 200) String modelVersion;
+    Boolean calibrated;
+    Double videoSeconds;
+    Double analysedSeconds;
     protected AnalysisRun() {}
     public UUID getTeamId() { return teamId; }
     public UUID getJobId() { return jobId; }

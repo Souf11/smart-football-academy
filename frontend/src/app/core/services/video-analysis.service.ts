@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom, timeout } from 'rxjs';
 import { getAllPages } from '../api/api-page';
-import { UploadMetadata, VideoAsset, VideoJob, VideoReport } from '../models/video-analysis.model';
+import { PitchCalibration, PlayerTrack, UploadMetadata, VideoAsset, VideoJob, VideoReport } from '../models/video-analysis.model';
 
 const VIDEOS = '/api/v1/videos';
 const REPORTS = '/api/v1/analytics/reports';
@@ -22,6 +22,8 @@ export class VideoAnalysisService {
   playback(id: string) { return this.http.get<{ url: string }>(`${VIDEOS}/${id}/playback`); }
   delete(id: string) { return this.http.delete<void>(`${VIDEOS}/${id}`); }
   analyze(id: string) { return this.http.post<VideoJob>(`${VIDEOS}/${id}/analysis`, {}); }
+  calibrate(id: string, calibration: PitchCalibration) { return this.http.put<VideoAsset>(`${VIDEOS}/${id}/calibration`, calibration); }
+  tracks(jobId: string) { return this.http.get<PlayerTrack[]>(`/api/v1/analytics/jobs/${jobId}/tracks`); }
   teamReports(teamId: string) { return getAllPages<VideoReport>(this.http, REPORTS, { teamId }); }
   playerReports(id: string) { return getAllPages<VideoReport>(this.http, `/api/v1/analytics/players/${id}/reports`); }
   report(id: string) { return this.http.get<VideoReport>(`${REPORTS}/${id}`); }

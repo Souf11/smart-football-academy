@@ -47,7 +47,7 @@ public class VideoService {
         }
         VideoAsset asset = new VideoAsset();
         asset.teamId = metadata.teamId(); asset.matchId = metadata.matchId();
-        asset.title = metadata.title().trim(); asset.category = metadata.category().trim();
+        asset.title = metadata.title().trim(); asset.category = metadata.category().trim(); asset.calibration = metadata.calibration();
         asset.objectKey = TenantContext.requireAcademyId() + "/" + asset.teamId + "/" + asset.getId();
         asset.contentType = type; asset.sizeBytes = file.getSize();
         asset.uploadedBy = access.subject();
@@ -69,7 +69,7 @@ public class VideoService {
         consent.requireConsent(upload.metadata().teamId());
         if (upload.sizeBytes() > maxBytes) throw new ResponseStatusException(PAYLOAD_TOO_LARGE, "Video exceeds the upload size limit");
         VideoAsset asset = new VideoAsset(); asset.teamId = upload.metadata().teamId(); asset.matchId = upload.metadata().matchId();
-        asset.title = upload.metadata().title().trim(); asset.category = upload.metadata().category().trim();
+        asset.title = upload.metadata().title().trim(); asset.category = upload.metadata().category().trim(); asset.calibration = upload.metadata().calibration();
         asset.contentType = upload.contentType(); asset.sizeBytes = upload.sizeBytes(); asset.uploadedBy = access.subject();
         asset.objectKey = TenantContext.requireAcademyId() + "/" + asset.teamId + "/" + asset.getId();
         asset.state = VideoAsset.State.UPLOADING; asset.expiresAt = Instant.now().plusSeconds(1800);
@@ -82,7 +82,7 @@ public class VideoService {
         consent.requireConsent(upload.metadata().teamId());
         if (upload.sizeBytes() > maxBytes) throw new ResponseStatusException(PAYLOAD_TOO_LARGE, "Video exceeds the upload size limit");
         VideoAsset asset = new VideoAsset(); asset.teamId = upload.metadata().teamId(); asset.matchId = upload.metadata().matchId();
-        asset.title = upload.metadata().title().trim(); asset.category = upload.metadata().category().trim();
+        asset.title = upload.metadata().title().trim(); asset.category = upload.metadata().category().trim(); asset.calibration = upload.metadata().calibration();
         asset.contentType = upload.contentType(); asset.sizeBytes = upload.sizeBytes(); asset.uploadedBy = access.subject();
         asset.objectKey = TenantContext.requireAcademyId() + "/" + asset.teamId + "/" + asset.getId();
         asset.state = VideoAsset.State.UPLOADING;
@@ -154,6 +154,14 @@ public class VideoService {
         VideoAsset asset = requireVideo(id); requireReady(asset); consent.requireConsent(asset.teamId);
         audit("video.accessed", asset);
         return new VideoDtos.DownloadUrl(storage.downloadUrl(asset.objectKey), 300);
+    }
+    @Transactional
+    public VideoDtos.VideoView calibrate(UUID id, VideoDtos.Calibration calibration) {
+        VideoAsset asset = videos.lockById(id).orElseThrow(() -> new NotFoundException("Video not found"));
+        requireReady(asset);
+        asset.calibration = calibration;
+        audit("video.calibrated", asset);
+        videos.flush(); return VideoDtos.VideoView.from(asset);
     }
     @Transactional
     public VideoDtos.JobView requestAnalysis(UUID videoId) {

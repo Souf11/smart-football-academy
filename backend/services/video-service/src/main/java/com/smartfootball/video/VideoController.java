@@ -61,6 +61,10 @@ public class VideoController {
     public VideoDtos.DownloadUrl download(@PathVariable UUID id) { return service.download(id); }
     @GetMapping("/{id}/playback") @PreAuthorize("@videoAccess.video(#id)")
     public VideoDtos.DownloadUrl playback(@PathVariable UUID id) { return service.playback(id); }
+    @PutMapping("/{id}/calibration") @PreAuthorize("hasAnyRole('TECHNICAL_DIRECTOR','COACH','ANALYST') and @videoAccess.video(#id)")
+    public VideoDtos.VideoView calibrate(@PathVariable UUID id, @RequestBody @Valid VideoDtos.Calibration calibration) {
+        return service.calibrate(id, calibration);
+    }
     @PostMapping("/{id}/analysis") @PreAuthorize("hasAnyRole('TECHNICAL_DIRECTOR','COACH','ANALYST') and @videoAccess.video(#id)")
     public ResponseEntity<VideoDtos.JobView> analyze(@PathVariable UUID id) {
         var job = service.requestAnalysis(id);

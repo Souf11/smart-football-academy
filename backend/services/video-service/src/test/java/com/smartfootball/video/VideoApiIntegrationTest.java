@@ -56,7 +56,7 @@ class VideoApiIntegrationTest {
     private UUID upload() throws Exception {
         byte[] bytes = new byte[] {0,0,0,12,'f','t','y','p','i','s','o','m'};
         var metadata = new MockMultipartFile("metadata", "metadata.json", "application/json",
-                mapper.writeValueAsBytes(new VideoDtos.UploadMetadata(team, null, "U15 training", "U15")));
+                mapper.writeValueAsBytes(new VideoDtos.UploadMetadata(team, null, "U15 training", "U15", null)));
         var file = new MockMultipartFile("file", "../unsafe.mp4", "video/mp4", bytes);
         var result = mvc.perform(multipart("/api/v1/videos").file(metadata).file(file).with(coach(academy, team)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.sizeBytes").value(12))
@@ -74,7 +74,7 @@ class VideoApiIntegrationTest {
     }
     @Test void spoofedMimeIsRejectedBeforeObjectStorage() throws Exception {
         var metadata = new MockMultipartFile("metadata", "metadata.json", "application/json",
-                mapper.writeValueAsBytes(new VideoDtos.UploadMetadata(team, null, "Unsafe", "U15")));
+                mapper.writeValueAsBytes(new VideoDtos.UploadMetadata(team, null, "Unsafe", "U15", null)));
         var file = new MockMultipartFile("file", "fake.mp4", "video/mp4", "executable".getBytes(StandardCharsets.UTF_8));
         mvc.perform(multipart("/api/v1/videos").file(metadata).file(file).with(coach(academy, team)))
                 .andExpect(status().isUnsupportedMediaType());
@@ -94,7 +94,7 @@ class VideoApiIntegrationTest {
     }
     @Test void presignedUploadMustBeVerifiedBeforeAnalysisAndDownloadIsDisabled() throws Exception {
         when(storage.uploadUrl(any(), any())).thenReturn("https://storage.example/private-upload");
-        var input = new VideoDtos.PresignedUpload(new VideoDtos.UploadMetadata(team, null, "Match", "U15"), "video/mp4", 12);
+        var input = new VideoDtos.PresignedUpload(new VideoDtos.UploadMetadata(team, null, "Match", "U15", null), "video/mp4", 12);
         var result = mvc.perform(post("/api/v1/videos/uploads").contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsBytes(input)).with(coach(academy, team)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.expiresInSeconds").value(900)).andReturn();
@@ -104,13 +104,44 @@ class VideoApiIntegrationTest {
         verify(storage).verify(any(), eq(12L), eq("video/mp4"));
         mvc.perform(get("/api/v1/videos/{id}/download", id).with(coach(academy, team))).andExpect(status().isForbidden());
     }
+    @Test void calibrationIsValidatedStoredAndSentToTheWorker() throws Exception {
+        UUID id = upload();
+        String corners = "{\"atSeconds\":0,\"area\":\"FULL\",\"lengthM\":100,\"widthM\":64,\"points\":[%s]}";
+        String ordered = "{\"x\":0.1,\"y\":0.1},{\"x\":0.9,\"y\":0.1},{\"x\":0.95,\"y\":0.9},{\"x\":0.05,\"y\":0.9}";
+        String crossed = "{\"x\":0.1,\"y\":0.1},{\"x\":0.95,\"y\":0.9},{\"x\":0.9,\"y\":0.1},{\"x\":0.05,\"y\":0.9}";
+        var url = "/api/v1/videos/{id}/calibration";
+        mvc.perform(put(url, id).with(coach(academy, team)).contentType(MediaType.APPLICATION_JSON).content(corners.formatted(crossed)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put(url, id).with(coach(academy, UUID.randomUUID())).contentType(MediaType.APPLICATION_JSON).content(corners.formatted(ordered)))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(url, id).with(coach(academy, team)).contentType(MediaType.APPLICATION_JSON).content(corners.formatted(ordered)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.calibration.lengthM").value(100));
+        mvc.perform(get("/api/v1/videos/{id}", id).with(coach(academy, team)))
+                .andExpect(jsonPath("$.calibration.points[2].x").value(0.95));
+        var rabbit = mock(org.springframework.amqp.rabbit.core.RabbitTemplate.class);
+        var sent = new java.util.concurrent.atomic.AtomicReference<byte[]>();
+        doAnswer(call -> {
+            sent.set(((org.springframework.amqp.core.Message) call.getArgument(2)).getBody());
+            ((org.springframework.amqp.rabbit.connection.CorrelationData) call.getArgument(3)).getFuture()
+                    .complete(new org.springframework.amqp.rabbit.connection.CorrelationData.Confirm(true, null));
+            return null;
+        }).when(rabbit).send(any(String.class), any(String.class), any(org.springframework.amqp.core.Message.class),
+                any(org.springframework.amqp.rabbit.connection.CorrelationData.class));
+        TenantContext.runAs(academy, () -> {
+            try {
+                var job = jobs.findByVideoId(id, org.springframework.data.domain.PageRequest.of(0, 1)).getContent().getFirst();
+                new AnalysisPublisher(rabbit, mapper).publish(job, videos.findById(id).orElseThrow());
+            } catch (Exception ex) { throw new IllegalStateException(ex); }
+        });
+        assertThat(mapper.readTree(sent.get()).path("calibration").path("points").get(1).path("x").asDouble()).isEqualTo(0.9);
+    }
     @Test void unauthenticatedRequestsAreRejected() throws Exception {
         mvc.perform(get("/api/v1/videos").param("teamId", team.toString())).andExpect(status().isUnauthorized());
     }
     @Test void multipartUploadCanResumeAndRejectsMissingPartsBeforeCompleting() throws Exception {
         when(storage.startMultipart(any(), any())).thenReturn("s3-upload-id");
         when(storage.partUploadUrl(any(), any(), anyInt())).thenReturn("https://storage.example/signed-part");
-        var input = new VideoDtos.PresignedUpload(new VideoDtos.UploadMetadata(team, null, "Full match", "U15"),
+        var input = new VideoDtos.PresignedUpload(new VideoDtos.UploadMetadata(team, null, "Full match", "U15", null),
                 "video/mp4", VideoService.PART_SIZE + 12);
         var result = mvc.perform(post("/api/v1/videos/multipart-uploads").contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsBytes(input)).with(coach(academy, team)))

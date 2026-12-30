@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.*;
 interface AnalysisRequestRepository extends JpaRepository<AnalysisRequest, UUID> {}
 interface AnalysisRunRepository extends JpaRepository<AnalysisRun, UUID> {
     boolean existsByJobId(UUID jobId);
+    Optional<AnalysisRun> findByJobId(UUID jobId);
     boolean existsByEventId(UUID eventId);
 }
 interface PlayerReportRepository extends JpaRepository<PlayerReport, UUID> {
@@ -21,6 +22,7 @@ interface PlayerReportRepository extends JpaRepository<PlayerReport, UUID> {
     @Override @EntityGraph(attributePaths = "run") Optional<PlayerReport> findById(UUID id);
     @Query("select r from PlayerReport r join fetch r.run where r.id = :id")
     Optional<PlayerReport> findDetailedById(@org.springframework.data.repository.query.Param("id") UUID id);
+    boolean existsByRunIdAndPlayerIdAndIdNot(UUID runId, UUID playerId, UUID id);
     long countByRunTeamId(UUID teamId);
     long countByRunTeamIdAndReviewedAtIsNotNull(UUID teamId);
 }

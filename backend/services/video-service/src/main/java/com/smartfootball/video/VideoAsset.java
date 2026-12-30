@@ -20,5 +20,6 @@ class VideoAsset extends TenantEntity {
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 20) State state;
     @Column(nullable = false) Instant expiresAt;
     @Column(length = 1000) String multipartUploadId;
+    @Convert(converter = CalibrationConverter.class) @Column(name = "calibration_json", length = 2000) VideoDtos.Calibration calibration;
     protected VideoAsset() {}
 }
