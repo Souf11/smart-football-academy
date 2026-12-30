@@ -21,7 +21,7 @@ module.exports = {
           50: "#FEF3E2",
           100: "#FDE7C5",
           600: "#F59E0B",
-          700: "#C77D08",
+          700: "#8A5200",
         },
         mist: {
           DEFAULT: "#F2F7F3",
@@ -31,9 +31,12 @@ module.exports = {
         display: ["'Barlow Condensed'", "sans-serif"],
         sans: ["'DM Sans'", "sans-serif"],
       },
+      borderColor: {
+        DEFAULT: "rgba(15, 42, 26, 0.12)",
+      },
       borderRadius: {
-        xl: "14px",
-        "2xl": "20px",
+        xl: "12px",
+        "2xl": "16px",
       },
       boxShadow: {
         card: "0 1px 2px rgba(15, 42, 26, 0.06), 0 1px 1px rgba(15, 42, 26, 0.04)",

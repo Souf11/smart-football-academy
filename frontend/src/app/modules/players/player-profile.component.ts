@@ -8,69 +8,108 @@ import { DOSSIER_LABELS, Player, PlayerConsent, PlayerDocument, PlayerInput } fr
 import { AuthService } from '../../core/services/auth.service';
 import { PlayerService } from '../../core/services/player.service';
 import { TeamService } from '../../core/services/team.service';
+import { NoticeComponent } from '../../shared/ui/notice/notice.component';
+import { LoadingComponent } from '../../shared/ui/loading/loading.component';
+import { StatusPillComponent, PillTone } from '../../shared/ui/status-pill/status-pill.component';
+import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { PageHeaderComponent } from '../../shared/ui/page-header/page-header.component';
 import { PlayerFormComponent } from './player-form.component';
 
 const ENROLLMENT = { PENDING: 'En attente', ACTIVE: 'Active', SUSPENDED: 'Suspendue', CANCELLED: 'Annulée' };
+const ENROLLMENT_TONES: Record<keyof typeof ENROLLMENT, PillTone> = { PENDING: 'warning', ACTIVE: 'success', SUSPENDED: 'danger', CANCELLED: 'neutral' };
 const DOCUMENTS = { LICENSE: 'Licence', MEDICAL_CERTIFICATE: 'Certificat médical', IDENTITY: 'Pièce d’identité', OTHER: 'Autre' };
 const CONSENTS = { ACCOUNT: 'Compte joueur', VIDEO_CAPTURE: 'Captation vidéo', AI_ANALYSIS: 'Analyse par IA', PUBLIC_PROFILE: 'Profil public' };
 
 @Component({
   selector: 'sfa-player-profile',
   standalone: true,
-  imports: [DatePipe, RouterLink, FormsModule, PageHeaderComponent, PlayerFormComponent],
+  imports: [DatePipe, RouterLink, FormsModule, PageHeaderComponent, PlayerFormComponent, NoticeComponent, LoadingComponent, StatusPillComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <sfa-page-header [title]="name()">
-      <a routerLink="/joueurs" class="btn-secondary">Liste des joueurs</a>
+      <a routerLink="/joueurs" class="btn-secondary"><sfa-icon name="chevron-left" [size]="16" /> Liste des joueurs</a>
       @if (canEdit && player() && !draft()) {
         <button type="button" class="btn-primary" (click)="startEdit()">Modifier</button>
       }
     </sfa-page-header>
-    @if (error(); as message) {
-      <p role="alert" class="mb-4 text-sm text-red-700">{{ message }}</p>
-    }
-    @if (notice(); as message) {
-      <p role="status" class="mb-4 text-sm text-pitch">{{ message }}</p>
-    }
+    <sfa-notice [message]="error()" />
+    <sfa-notice tone="success" [message]="notice()" />
     @if (player(); as current) {
-      <div class="grid gap-5 lg:grid-cols-2">
+      <div class="grid items-start gap-5 lg:grid-cols-2">
+        <div class="space-y-5">
         <section class="card">
-          <h2 class="text-lg font-semibold">Profil</h2>
+          <h2 class="section-title">Profil</h2>
           @if (draft(); as edit) {
             <sfa-player-form [draft]="edit" [teams]="teamApi.teams()" [saving]="busy()" (save)="save(edit)" (cancel)="draft.set(null)" />
           } @else {
-            <dl class="mt-4 space-y-2 text-sm">
-              <div class="flex justify-between gap-2"><dt>Naissance</dt><dd>{{ current.birthDate | date:'dd/MM/yyyy' }}</dd></div>
-              <div class="flex justify-between gap-2"><dt>Catégorie</dt><dd>{{ current.category }}</dd></div>
-              <div class="flex justify-between gap-2"><dt>Maillot</dt><dd>{{ current.jerseyNumber }}</dd></div>
-              <div class="flex justify-between gap-2"><dt>Poste</dt><dd>{{ current.position }}</dd></div>
-              <div class="flex justify-between gap-2"><dt>Pied fort</dt><dd>{{ current.foot }}</dd></div>
-              <div class="flex justify-between gap-2"><dt>Dossier</dt><dd>{{ dossier[current.dossierStatus] }}</dd></div>
-              <div class="flex justify-between gap-2"><dt>Inscription</dt><dd>{{ enrollment[current.enrollmentStatus] }}</dd></div>
+            <dl class="facts mt-2">
+              <div><dt>Naissance</dt><dd>{{ current.birthDate | date:'d MMMM yyyy' }}</dd></div>
+              <div><dt>Catégorie</dt><dd>{{ current.category }}</dd></div>
+              <div><dt>Maillot</dt><dd>{{ current.jerseyNumber }}</dd></div>
+              <div><dt>Poste</dt><dd>{{ current.position }}</dd></div>
+              <div><dt>Pied fort</dt><dd>{{ current.foot }}</dd></div>
+              <div><dt>Dossier</dt><dd><sfa-status-pill [label]="dossier[current.dossierStatus]" [tone]="current.dossierStatus === 'complet' ? 'success' : 'warning'" /></dd></div>
+              <div><dt>Inscription</dt><dd><sfa-status-pill [label]="enrollment[current.enrollmentStatus]" [tone]="enrollmentTones[current.enrollmentStatus]" /></dd></div>
             </dl>
             @if (canApprove && current.enrollmentStatus === 'PENDING' && !current.adminApproved) {
               <button type="button" class="btn-secondary mt-4" [disabled]="busy()" (click)="approve()">Approuver l’inscription</button>
             }
           }
         </section>
-        @if (canEdit || memberTeams().length) {
+        @if (canReadPrivate) {
           <section class="card">
-            <h2 class="text-lg font-semibold">Équipes</h2>
+            <h2 class="section-title">Documents</h2>
             <ul class="mt-3 divide-y divide-night-900/10 text-sm">
-              @for (team of memberTeams(); track team.id) {
-                <li class="flex items-center justify-between gap-2 py-2">
-                  <span>{{ team.name }} · {{ team.season }}</span>
-                  @if (team.id === current.teamId) { <span class="text-night-900/60">Principale</span> }
-                  @else if (canEdit) {
-                    <button type="button" class="font-semibold text-pitch" [disabled]="busy()" (click)="removeTeam(team.id)">Retirer</button>
+              @for (file of documents(); track file.id) {
+                <li class="flex items-center justify-between gap-3 py-2.5">
+                  <div class="min-w-0">
+                    <p class="truncate font-semibold">{{ file.fileName }}</p>
+                    <p class="text-night-900/70">{{ documentTypes[file.type] }}@if (file.expiresOn) {<span>, expire le {{ file.expiresOn | date:'d MMM yyyy' }}</span> }
+                    </p>
+                  </div>
+                  @if (downloads()[file.id]; as url) {
+                    <a [href]="url" target="_blank" rel="noopener" class="btn-link">Ouvrir</a>
+                  } @else if (file.scanStatus === 'CLEAN') {
+                    <button type="button" class="btn-link" [disabled]="busy()" (click)="download(file.id)">Obtenir le lien</button>
                   }
                 </li>
-              } @empty { <li class="py-2 text-night-900/60">Aucune équipe attribuée.</li> }
+              } @empty { <li class="py-2 text-night-900/70">{{ privateLoading() ? 'Chargement…' : 'Aucun document.' }}</li> }
+            </ul>
+            <form class="mt-3 border-t pt-4 grid gap-3 sm:grid-cols-2" (ngSubmit)="upload(fileInput)">
+              <label class="field">Type
+                <select name="type" class="input-field" [(ngModel)]="documentType">
+                  @for (type of documentKeys; track type) { <option [value]="type">{{ documentTypes[type] }}</option> }
+                </select>
+              </label>
+              <label class="field">Expiration
+                <input name="expiresOn" type="date" class="input-field" [(ngModel)]="expiresOn" />
+              </label>
+              <label class="field sm:col-span-2">Fichier PDF, JPEG ou PNG
+                <input #fileInput type="file" accept="application/pdf,image/jpeg,image/png" class="input-field" required />
+              </label>
+              <div><button type="submit" class="btn-secondary" [disabled]="busy()">Téléverser le document</button></div>
+            </form>
+          </section>
+        }
+        </div>
+        <div class="space-y-5">
+        @if (canEdit || memberTeams().length) {
+          <section class="card">
+            <h2 class="section-title">Équipes</h2>
+            <ul class="mt-3 divide-y divide-night-900/10 text-sm">
+              @for (team of memberTeams(); track team.id) {
+                <li class="flex items-center justify-between gap-3 py-2.5">
+                  <span>{{ team.name }} · {{ team.season }}</span>
+                  @if (team.id === current.teamId) { <sfa-status-pill label="Principale" /> }
+                  @else if (canEdit) {
+                    <button type="button" class="btn-link" [disabled]="busy()" (click)="removeTeam(team.id)">Retirer</button>
+                  }
+                </li>
+              } @empty { <li class="py-2 text-night-900/70">Aucune équipe attribuée.</li> }
             </ul>
             @if (canEdit && otherTeams().length) {
-              <form class="mt-4 flex flex-wrap items-end gap-2" (ngSubmit)="addTeam()">
-                <label class="grid flex-1 gap-1 text-sm">Équipe supplémentaire
+              <form class="mt-3 border-t pt-4 flex flex-wrap items-end gap-2" (ngSubmit)="addTeam()">
+                <label class="field flex-1">Équipe supplémentaire
                   <select name="additionalTeam" [(ngModel)]="additionalTeam" class="input-field" required>
                     <option value="">Choisir une équipe</option>
                     @for (team of otherTeams(); track team.id) {
@@ -85,63 +124,29 @@ const CONSENTS = { ACCOUNT: 'Compte joueur', VIDEO_CAPTURE: 'Captation vidéo', 
         }
         @if (canReadPrivate) {
           <section class="card">
-            <h2 class="text-lg font-semibold">Documents</h2>
-            <ul class="mt-3 divide-y divide-night-900/10 text-sm">
-              @for (file of documents(); track file.id) {
-                <li class="flex items-center justify-between gap-2 py-2">
-                  <div>
-                    <p class="font-semibold">{{ file.fileName }}</p>
-                    <p class="text-night-900/60">{{ documentTypes[file.type] }}
-                      @if (file.expiresOn) { · {{ file.expiresOn | date:'dd/MM/yyyy' }} }
-                    </p>
-                  </div>
-                  @if (downloads()[file.id]; as url) {
-                    <a [href]="url" target="_blank" rel="noopener" class="font-semibold text-pitch">Ouvrir</a>
-                  } @else if (file.scanStatus === 'CLEAN') {
-                    <button type="button" class="font-semibold text-pitch" [disabled]="busy()" (click)="download(file.id)">Obtenir le lien</button>
-                  }
-                </li>
-              } @empty { <li class="py-2 text-night-900/60">{{ privateLoading() ? 'Chargement…' : 'Aucun document.' }}</li> }
-            </ul>
-            <form class="mt-4 grid gap-3 sm:grid-cols-2" (ngSubmit)="upload(fileInput)">
-              <label class="grid gap-1 text-sm">Type
-                <select name="type" class="input-field" [(ngModel)]="documentType">
-                  @for (type of documentKeys; track type) { <option [value]="type">{{ documentTypes[type] }}</option> }
-                </select>
-              </label>
-              <label class="grid gap-1 text-sm">Expiration
-                <input name="expiresOn" type="date" class="input-field" [(ngModel)]="expiresOn" />
-              </label>
-              <label class="grid gap-1 text-sm sm:col-span-2">Fichier PDF, JPEG ou PNG
-                <input #fileInput type="file" accept="application/pdf,image/jpeg,image/png" class="input-field" required />
-              </label>
-              <div><button type="submit" class="btn-secondary" [disabled]="busy()">Téléverser le document</button></div>
-            </form>
-          </section>
-          <section class="card">
-            <h2 class="text-lg font-semibold">Consentements</h2>
+            <h2 class="section-title">Consentements</h2>
             <ul class="mt-3 divide-y divide-night-900/10 text-sm">
               @for (consent of currentConsents(); track consent.id) {
-                <li class="flex items-start justify-between gap-2 py-2">
+                <li class="flex flex-wrap items-center justify-between gap-2 py-2.5">
                   <span>{{ consentTypes[consent.purpose] }}</span>
-                  <span>{{ consent.granted ? 'Accordé' : 'Refusé' }} · {{ consent.recordedAt | date:'dd/MM/yyyy' }}</span>
+                  <span class="flex items-center gap-3"><span class="text-night-900/70">{{ consent.recordedAt | date:'d MMM yyyy' }}</span><sfa-status-pill [label]="consent.granted ? 'Accordé' : 'Refusé'" [tone]="consent.granted ? 'success' : 'neutral'" /></span>
                 </li>
-              } @empty { <li class="py-2 text-night-900/60">{{ privateLoading() ? 'Chargement…' : 'Aucun consentement enregistré.' }}</li> }
+              } @empty { <li class="py-2 text-night-900/70">{{ privateLoading() ? 'Chargement…' : 'Aucun consentement enregistré.' }}</li> }
             </ul>
             @if (family) {
-              <form class="mt-4 grid gap-3 sm:grid-cols-2" #consentForm="ngForm" (ngSubmit)="recordConsent()">
-                <label class="grid gap-1 text-sm">Consentement
+              <form class="mt-3 border-t pt-4 grid gap-3 sm:grid-cols-2" #consentForm="ngForm" (ngSubmit)="recordConsent()">
+                <label class="field">Consentement
                   <select name="purpose" class="input-field" [(ngModel)]="consentDraft.purpose">
                     @for (purpose of consentKeys; track purpose) { <option [value]="purpose">{{ consentTypes[purpose] }}</option> }
                   </select>
                 </label>
-                <label class="grid gap-1 text-sm">Décision
+                <label class="field">Décision
                   <select name="granted" class="input-field" [(ngModel)]="consentDraft.granted">
                     <option [ngValue]="false">Refuser ou retirer</option>
                     <option [ngValue]="true">Accorder</option>
                   </select>
                 </label>
-                <label class="grid gap-1 text-sm sm:col-span-2">Version du formulaire de consentement
+                <label class="field sm:col-span-2">Version du formulaire de consentement
                   <input name="policyVersion" class="input-field" [(ngModel)]="consentDraft.policyVersion" maxlength="40" required />
                 </label>
                 <div><button type="submit" class="btn-secondary" [disabled]="consentForm.invalid || busy()">Enregistrer</button></div>
@@ -149,9 +154,10 @@ const CONSENTS = { ACCOUNT: 'Compte joueur', VIDEO_CAPTURE: 'Captation vidéo', 
             }
           </section>
         }
+        </div>
       </div>
     } @else if (loading()) {
-      <p class="text-sm text-night-900/60">Chargement du joueur…</p>
+      <div class="card"><sfa-loading label="Chargement du joueur…" /></div>
     }
   `,
 })
@@ -179,6 +185,7 @@ export class PlayerProfileComponent {
   readonly consents = signal<PlayerConsent[]>([]);
   readonly downloads = signal<Record<string, string>>({});
   readonly enrollment = ENROLLMENT;
+  readonly enrollmentTones = ENROLLMENT_TONES;
   readonly dossier = DOSSIER_LABELS;
   readonly documentTypes = DOCUMENTS;
   readonly consentTypes = CONSENTS;

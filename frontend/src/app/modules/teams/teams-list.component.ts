@@ -7,18 +7,21 @@ import { Branch, Coach, Team, TeamInput } from '../../core/models/team.model';
 import { AuthService } from '../../core/services/auth.service';
 import { PlayerService } from '../../core/services/player.service';
 import { TeamService } from '../../core/services/team.service';
+import { NoticeComponent } from '../../shared/ui/notice/notice.component';
+import { LoadingComponent } from '../../shared/ui/loading/loading.component';
+import { StatusPillComponent } from '../../shared/ui/status-pill/status-pill.component';
 import { PageHeaderComponent } from '../../shared/ui/page-header/page-header.component';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 
 @Component({
   selector: 'sfa-teams-list',
   standalone: true,
-  imports: [FormsModule, RouterLink, PageHeaderComponent, IconComponent],
+  imports: [FormsModule, RouterLink, PageHeaderComponent, IconComponent, NoticeComponent, LoadingComponent, StatusPillComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <sfa-page-header title="Équipes">
       @if (seasons().length > 1) {
-        <select aria-label="Saison" class="input-field w-auto" [ngModel]="season()" (ngModelChange)="season.set($event)">
+        <select aria-label="Saison" class="input-field !w-auto" [ngModel]="season()" (ngModelChange)="season.set($event)">
           <option value="">Toutes les saisons</option>
           @for (value of seasons(); track value) { <option [value]="value">{{ value }}</option> }
         </select>
@@ -30,28 +33,26 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
       }
     </sfa-page-header>
 
-    @if (error(); as message) {
-      <p role="alert" class="mb-4 text-sm text-red-700">{{ message }}</p>
-    }
+    <sfa-notice [message]="error()" />
     @if (editing()) {
       <section class="card mb-5">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-lg font-semibold">{{ editingId ? 'Modifier l’équipe' : 'Nouvelle équipe' }}</h2>
-          <button type="button" class="btn-secondary" (click)="editing.set(false)">Fermer</button>
+          <h2 class="section-title">{{ editingId ? 'Modifier l’équipe' : 'Nouvelle équipe' }}</h2>
+          <button type="button" class="btn-ghost btn-icon -mr-2" aria-label="Fermer" title="Fermer" (click)="editing.set(false)"><sfa-icon name="x" [size]="18" /></button>
         </div>
         @if (referencesLoading()) {
-          <p class="mt-4 text-sm text-night-900/60">Chargement des sites…</p>
+          <p class="mt-4 text-sm text-night-900/70">Chargement des sites…</p>
         } @else {
           @if (branchOpen()) {
             <form class="mt-4 grid gap-4 sm:grid-cols-2" #branchForm="ngForm" (ngSubmit)="addBranch()">
               <h3 class="font-semibold sm:col-span-2">Nouveau site</h3>
-              <label class="grid gap-1 text-sm">Nom
+              <label class="field">Nom
                 <input name="branchName" class="input-field" [(ngModel)]="branchDraft.name" maxlength="120" required />
               </label>
-              <label class="grid gap-1 text-sm">Ville
+              <label class="field">Ville
                 <input name="city" class="input-field" [(ngModel)]="branchDraft.city" maxlength="120" required />
               </label>
-              <label class="grid gap-1 text-sm sm:col-span-2">Adresse
+              <label class="field sm:col-span-2">Adresse
                 <input name="address" class="input-field" [(ngModel)]="branchDraft.address" maxlength="500" required />
               </label>
               <div class="flex flex-wrap gap-2 sm:col-span-2">
@@ -63,16 +64,16 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
             </form>
           } @else {
             <form class="mt-4 grid gap-4 sm:grid-cols-2" #teamForm="ngForm" (ngSubmit)="save()">
-              <label class="grid gap-1 text-sm">Nom de l’équipe
+              <label class="field">Nom de l’équipe
                 <input name="name" class="input-field" [(ngModel)]="draft.name" maxlength="120" required />
               </label>
-              <label class="grid gap-1 text-sm">Catégorie
+              <label class="field">Catégorie
                 <input name="category" class="input-field" [(ngModel)]="draft.category" pattern="U[0-9]{1,2}|SENIOR" placeholder="U15" required />
               </label>
-              <label class="grid gap-1 text-sm">Saison
+              <label class="field">Saison
                 <input name="season" class="input-field" [(ngModel)]="draft.season" pattern="[0-9]{4}-[0-9]{4}" placeholder="2026-2027" required />
               </label>
-              <label class="grid gap-1 text-sm">Site
+              <label class="field">Site
                 <select class="input-field" name="branch" [ngModel]="draft.branchId" (ngModelChange)="assignBranch($event)" required>
                   <option value="">Choisir un site</option>
                   @for (branch of branches(); track branch.id) {
@@ -80,7 +81,7 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
                   }
                 </select>
               </label>
-              <label class="grid gap-1 text-sm">Coach
+              <label class="field">Coach
                 <select class="input-field" name="coach" [(ngModel)]="draft.coachId">
                   <option [ngValue]="null">Sans coach</option>
                   @for (coach of branchCoaches(); track coach.id) {
@@ -98,37 +99,47 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
       </section>
     }
 
-    <div class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-      @for (team of filteredTeams(); track team.id) {
-        <article class="card">
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <h2 class="text-lg font-semibold">{{ team.name }}</h2>
-              <p class="text-sm text-night-900/60">{{ team.category }} · {{ team.season }}</p>
-            </div>
-            @if (team.isOwn) { <span class="text-sm font-semibold text-pitch">Mon équipe</span> }
-          </div>
-          <dl class="mt-4 space-y-2 border-t border-night-900/10 pt-4 text-sm">
-            @if (coachName(team.coachId); as coach) {
-              <div class="flex justify-between gap-2"><dt>Coach</dt><dd>{{ coach }}</dd></div>
+    <section class="panel">
+      @if (loading()) { <div class="p-5"><sfa-loading label="Chargement des équipes…" /></div> }
+      @else if (!filteredTeams().length) { <p class="empty">Aucune équipe à afficher.</p> }
+      @else {
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Équipe</th><th class="hidden sm:table-cell">Saison</th><th class="hidden md:table-cell">Coach</th>
+              @if (playerCounts()) { <th class="hidden text-right sm:table-cell">Joueurs</th> }
+              <th><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (team of filteredTeams(); track team.id) {
+              <tr>
+                <td>
+                  <span class="flex flex-wrap items-center gap-2">
+                    <span class="font-semibold">{{ team.name }}</span>
+                    @if (team.isOwn) { <sfa-status-pill label="Mon équipe" tone="success" /> }
+                  </span>
+                  <span class="text-xs text-night-900/70">{{ team.category }}<span class="sm:hidden">, {{ team.season }}</span></span>
+                </td>
+                <td class="hidden tabular-nums sm:table-cell">{{ team.season }}</td>
+                <td class="hidden md:table-cell" [class.opacity-70]="!coachName(team.coachId)">{{ coachName(team.coachId) || (team.coachId ? '—' : 'Sans coach') }}</td>
+                @if (playerCounts(); as counts) { <td class="hidden text-right tabular-nums sm:table-cell">{{ counts.get(team.id) ?? 0 }}</td> }
+                <td>
+                  <span class="flex flex-wrap justify-end gap-x-5 gap-y-2">
+                    @if (canReadPlayers) {
+                      <a routerLink="/joueurs" [queryParams]="{ equipe: team.id }" class="btn-link">Voir l’effectif</a>
+                    }
+                    @if (canManage) {
+                      <button type="button" class="btn-link" [attr.aria-label]="'Modifier ' + team.name" (click)="open(team)">Modifier</button>
+                    }
+                  </span>
+                </td>
+              </tr>
             }
-            @if (playerCounts(); as counts) {
-              <div class="flex justify-between gap-2"><dt>Joueurs</dt><dd>{{ counts.get(team.id) ?? 0 }}</dd></div>
-            }
-          </dl>
-          <div class="mt-4 flex flex-wrap gap-3">
-            @if (canReadPlayers) {
-              <a routerLink="/joueurs" [queryParams]="{ equipe: team.id }" class="font-semibold text-pitch">Voir l’effectif</a>
-            }
-            @if (canManage) {
-              <button type="button" class="font-semibold text-pitch" (click)="open(team)">Modifier</button>
-            }
-          </div>
-        </article>
-      } @empty {
-        <p class="text-sm text-night-900/60">{{ loading() ? 'Chargement des équipes…' : 'Aucune équipe à afficher.' }}</p>
+          </tbody>
+        </table>
       }
-    </div>
+    </section>
   `,
 })
 export class TeamsListComponent {

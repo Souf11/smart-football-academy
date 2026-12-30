@@ -8,10 +8,12 @@ import { catchError, firstValueFrom, forkJoin, map, of, switchMap } from 'rxjs';
 import { ApiPage } from '../../core/api/api-page';
 import { apiErrorMessage } from '../../core/api/api-error';
 import { FEATURE_ROLES } from '../../core/app-access';
-import { USER_ROLE_LABELS } from '../../core/models/user.model';
 import { AuthService } from '../../core/services/auth.service';
 import { TeamService } from '../../core/services/team.service';
 import { PlayerService } from '../../core/services/player.service';
+import { NoticeComponent } from '../../shared/ui/notice/notice.component';
+import { LoadingComponent } from '../../shared/ui/loading/loading.component';
+import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { PageHeaderComponent } from '../../shared/ui/page-header/page-header.component';
 
 interface Section<T> {
@@ -55,134 +57,128 @@ interface LinkedPlayer {
 @Component({
   selector: 'sfa-dashboard',
   standalone: true,
-  imports: [DatePipe, DecimalPipe, FormsModule, RouterLink, PageHeaderComponent],
+  imports: [DatePipe, DecimalPipe, FormsModule, RouterLink, PageHeaderComponent, NoticeComponent, LoadingComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <sfa-page-header [title]="firstName ? 'Bonjour, ' + firstName : 'Tableau de bord'">
-      <a routerLink="/parametres" class="btn-secondary">{{ roleLabel }}</a>
+      @if (linkedPlayers().length > 1) {
+        <select aria-label="Joueur" class="input-field !w-auto max-w-full" [ngModel]="selectedPlayer()" (ngModelChange)="selectedPlayer.set($event)">
+          @for (player of linkedPlayers(); track player.id) { <option [value]="player.id">{{ player.name }}</option> }
+        </select>
+      }
+      @if (teamChoices().length) {
+        <select aria-label="Équipe" class="input-field !w-auto max-w-full" [ngModel]="selectedTeam()" (ngModelChange)="selectedTeam.set($event)">
+          @if (management) { <option value="">Toute l’académie</option> }
+          @for (team of teamChoices(); track team.id) {
+            <option [value]="team.id">{{ team.name }} · {{ team.season }}</option>
+          }
+        </select>
+      }
     </sfa-page-header>
 
-    @if (teamChoices().length || linkedPlayers().length > 1) {
-      <div class="mb-5 flex flex-wrap gap-3">
-        @if (teamChoices().length) {
-          <label class="grid gap-1 text-sm">Équipe
-            <select class="input-field" [ngModel]="selectedTeam()" (ngModelChange)="selectedTeam.set($event)">
-              @if (management) { <option value="">Toute l’académie</option> }
-              @for (team of teamChoices(); track team.id) {
-                <option [value]="team.id">{{ team.name }} · {{ team.season }}</option>
-              }
-            </select>
-          </label>
-        }
-        @if (linkedPlayers().length > 1) {
-          <label class="grid gap-1 text-sm">Joueur
-            <select class="input-field" [ngModel]="selectedPlayer()" (ngModelChange)="selectedPlayer.set($event)">
-              @for (player of linkedPlayers(); track player.id) { <option [value]="player.id">{{ player.name }}</option> }
-            </select>
-          </label>
-        }
-      </div>
-    }
-    @if (error(); as message) {
-      <p role="alert" class="mb-4 text-sm text-red-700">{{ message }}</p>
-    }
+    <sfa-notice [message]="error()" />
     @if (dashboard(); as summary) {
-      <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div class="panel flex flex-wrap gap-px !bg-night-900/10">
         @if (summary.players !== undefined && !selectedTeam()) {
-          <section class="card"><p>Joueurs de l’académie</p><a class="mt-1 block text-3xl font-bold text-pitch" routerLink="/joueurs">{{ summary.players }}</a></section>
-          <section class="card"><p>Équipes</p><a class="mt-1 block text-3xl font-bold text-pitch" routerLink="/equipes">{{ summary.teams }}</a></section>
-          <section class="card"><p>Coachs</p><p class="mt-1 text-3xl font-bold">{{ summary.coaches }}</p></section>
+          <a routerLink="/joueurs" class="stat hover:bg-mist"><span class="stat-label">Joueurs de l’académie</span><span class="stat-value">{{ summary.players }}</span></a>
+          <a routerLink="/equipes" class="stat hover:bg-mist"><span class="stat-label">Équipes</span><span class="stat-value">{{ summary.teams }}</span></a>
+          <div class="stat"><span class="stat-label">Coachs</span><span class="stat-value">{{ summary.coaches }}</span></div>
         }
         @if (summary.teamPlayers !== undefined) {
-          <section class="card">
-            <p>Joueurs de l’équipe</p>
-            @if (canViewPlayers) {
-              <a class="mt-1 block text-3xl font-bold text-pitch" routerLink="/joueurs" [queryParams]="{ equipe: selectedTeam() }">{{ summary.teamPlayers }}</a>
-            } @else {
-              <p class="mt-1 text-3xl font-bold">{{ summary.teamPlayers }}</p>
-            }
-          </section>
+          @if (canViewPlayers) {
+            <a routerLink="/joueurs" [queryParams]="{ equipe: selectedTeam() }" class="stat hover:bg-mist"><span class="stat-label">Joueurs de l’équipe</span><span class="stat-value">{{ summary.teamPlayers }}</span></a>
+          } @else {
+            <div class="stat"><span class="stat-label">Joueurs de l’équipe</span><span class="stat-value">{{ summary.teamPlayers }}</span></div>
+          }
         }
         @if (canViewAttendance && summary.attendance; as section) {
-          <section class="card">
-            <p>Présence aux séances</p>
+          <div class="stat">
+            <span class="stat-label">Présence aux séances</span>
             @if (section.data?.attendanceRatePct != null) {
-              <p class="mt-1 text-3xl font-bold">{{ section.data?.attendanceRatePct | number:'1.0-1' }} %</p>
-            } @else {
-              <p class="mt-2 text-sm text-night-900/60">{{ stateLabel(section) }}</p>
-            }
-          </section>
-        }
-        @if (summary.finance; as section) {
-          <section class="card">
-            <div class="flex items-center justify-between gap-2">
-              <p>Cotisations en retard</p>
-              <a routerLink="/paiements" class="text-sm font-semibold text-pitch">Voir les paiements</a>
-            </div>
-            @if (section.data; as finance) {
-              <p class="mt-1 text-3xl font-bold">{{ finance.overdue | number:'1.2-2' }} {{ finance.currency }}</p>
-            } @else {
-              <p class="mt-2 text-sm text-night-900/60">{{ stateLabel(section) }}</p>
-            }
-          </section>
+              <span class="stat-value">{{ section.data?.attendanceRatePct | number:'1.0-1' }} %</span>
+            } @else { <span class="muted">{{ stateLabel(section) }}</span> }
+          </div>
         }
         @if (canViewVideo && summary.performance; as section) {
-          <section class="card">
-            <div class="flex items-center justify-between gap-2">
-              <p>Rapports vidéo</p>
-              <a routerLink="/analyse-video" class="text-sm font-semibold text-pitch">Voir les rapports</a>
-            </div>
+          <a routerLink="/analyse-video" class="stat hover:bg-mist">
+            <span class="stat-label">Rapports vidéo</span>
             @if (section.data; as performance) {
-              <p class="mt-1 text-3xl font-bold">{{ performance.reports ?? performance.totalElements ?? 0 }}</p>
-              @if (performance.reviewedReports !== undefined) {
-                <p class="text-sm text-night-900/60">{{ performance.reviewedReports }} relus</p>
-              }
-            } @else {
-              <p class="mt-2 text-sm text-night-900/60">{{ stateLabel(section) }}</p>
-            }
-          </section>
+              <span class="stat-value">{{ performance.reports ?? performance.totalElements ?? 0 }}
+                @if (performance.reviewedReports !== undefined) { <span class="font-sans text-sm font-normal text-night-900/70">{{ performance.reviewedReports }} relus</span> }
+              </span>
+            } @else { <span class="muted">{{ stateLabel(section) }}</span> }
+          </a>
         }
       </div>
+
+      @if (summary.finance; as section) {
+        <section class="panel mt-5">
+          <div class="panel-head">
+            <h2 class="section-title">Cotisations</h2>
+            <a routerLink="/paiements" class="btn-link">Voir les paiements</a>
+          </div>
+          <div class="p-5">
+            @if (section.data; as finance) {
+              <div class="mb-4 flex h-2 gap-0.5 overflow-hidden rounded-full bg-night-900/10" aria-hidden="true">
+                <span class="bg-pitch" [style.flexGrow]="finance.collected"></span>
+                <span class="bg-amber" [style.flexGrow]="finance.pending"></span>
+                <span class="bg-rose-600" [style.flexGrow]="finance.overdue"></span>
+              </div>
+              <dl class="grid gap-4 sm:grid-cols-3">
+                <div><dt class="flex items-center gap-2 text-sm text-night-900/70"><span class="h-2.5 w-2.5 rounded-full bg-pitch"></span>Encaissé</dt><dd class="mt-1 text-lg font-semibold tabular-nums">{{ finance.collected | number:'1.2-2' }} {{ finance.currency }}</dd></div>
+                <div><dt class="flex items-center gap-2 text-sm text-night-900/70"><span class="h-2.5 w-2.5 rounded-full bg-amber"></span>En attente</dt><dd class="mt-1 text-lg font-semibold tabular-nums">{{ finance.pending | number:'1.2-2' }} {{ finance.currency }}</dd></div>
+                <div><dt class="flex items-center gap-2 text-sm text-night-900/70"><span class="h-2.5 w-2.5 rounded-full bg-rose-600"></span>En retard</dt><dd class="mt-1 text-lg font-semibold tabular-nums">{{ finance.overdue | number:'1.2-2' }} {{ finance.currency }}</dd></div>
+              </dl>
+            } @else { <p class="muted">{{ stateLabel(section) }}</p> }
+          </div>
+        </section>
+      }
     } @else if (loading()) {
-      <p class="text-sm text-night-900/60">Chargement des données…</p>
+      <div class="card"><sfa-loading label="Chargement des données…" /></div>
     } @else if (!error() && supported) {
-      <p class="text-sm text-night-900/60">{{ family ? 'Aucun joueur lié à ce compte.' : 'Aucune équipe n’est attribuée à ce compte.' }}</p>
-    }
-    @if (canViewMedical && (dashboard()?.medical || canViewPlayers || !dashboard())) {
-      <p class="mt-5"><a routerLink="/suivi-medical" class="text-sm font-semibold text-pitch">Accéder au suivi médical</a></p>
+      <p class="panel empty">{{ family ? 'Aucun joueur lié à ce compte.' : 'Aucune équipe n’est attribuée à ce compte.' }}</p>
     }
 
     @if (selectedTeam() && !loading()) {
-      <div class="mt-5 grid gap-4 lg:grid-cols-2">
-        <section class="card">
-          <div class="flex items-center justify-between gap-2">
-            <h2 class="text-lg font-semibold">Prochaines séances</h2>
-            <a routerLink="/entrainements" class="text-sm font-semibold text-pitch">Voir le calendrier</a>
+      <div class="mt-5 grid items-start gap-5 lg:grid-cols-2">
+        <section class="panel">
+          <div class="panel-head">
+            <h2 class="section-title">Prochaines séances</h2>
+            <a routerLink="/entrainements" class="btn-link">Voir le calendrier</a>
           </div>
           @if (trainings(); as sessions) {
-            <ul class="mt-2 divide-y divide-night-900/10">
+            <ul class="divide-y">
               @for (session of sessions; track session.id) {
-                <li class="py-3">
-                  <p class="font-semibold">{{ session.title }}</p>
-                  <p class="text-sm text-night-900/60">{{ session.startsAt | date:'dd/MM/yyyy HH:mm' }} · {{ session.location }}</p>
+                <li class="flex flex-wrap items-baseline justify-between gap-x-4 px-5 py-3 text-sm">
+                  <span class="font-semibold">{{ session.title }}</span>
+                  <span class="tabular-nums">{{ session.startsAt | date:'EEE d MMM, HH:mm' }}</span>
+                  <span class="w-full text-night-900/70">{{ session.location }}</span>
                 </li>
-              } @empty { <li class="py-3 text-sm text-night-900/60">Aucune séance à venir.</li> }
+              } @empty { <li class="empty">Aucune séance à venir.</li> }
             </ul>
-          } @else { <p class="mt-2 text-sm text-night-900/60">Séances indisponibles.</p> }
+          } @else { <p class="empty">Séances indisponibles.</p> }
         </section>
-        <section class="card">
-          <div class="flex items-center justify-between gap-2">
-            <h2 class="text-lg font-semibold">Prochain match</h2>
-            <a routerLink="/matchs" class="text-sm font-semibold text-pitch">Voir les matchs</a>
+        <section class="panel">
+          <div class="panel-head">
+            <h2 class="section-title">Prochain match</h2>
+            <a routerLink="/matchs" class="btn-link">Voir les matchs</a>
           </div>
           @if (matches(); as fixtures) {
             @if (fixtures[0]; as match) {
-              <p class="mt-3 font-semibold">{{ match.homeTeam }} – {{ match.awayTeam }}</p>
-              <p class="mt-1 text-sm text-night-900/60">{{ match.startsAt | date:'dd/MM/yyyy HH:mm' }} · {{ match.venue }}</p>
-            } @else { <p class="mt-2 text-sm text-night-900/60">Aucun match à venir.</p> }
-          } @else { <p class="mt-2 text-sm text-night-900/60">Matchs indisponibles.</p> }
+              <div class="px-5 py-3 text-sm">
+                <p class="flex flex-wrap items-baseline justify-between gap-x-4">
+                  <span class="font-semibold">{{ match.homeTeam }} – {{ match.awayTeam }}</span>
+                  <span class="tabular-nums">{{ match.startsAt | date:'EEE d MMM, HH:mm' }}</span>
+                </p>
+                <p class="text-night-900/70">{{ match.venue }}</p>
+              </div>
+            } @else { <p class="empty">Aucun match à venir.</p> }
+          } @else { <p class="empty">Matchs indisponibles.</p> }
         </section>
       </div>
+    }
+    @if (canViewMedical && (dashboard()?.medical || canViewPlayers || !dashboard())) {
+      <p class="mt-5"><a routerLink="/suivi-medical" class="btn-link">Accéder au suivi médical <sfa-icon name="arrow-right" [size]="16" /></a></p>
     }
   `,
 })
@@ -193,7 +189,6 @@ export class DashboardComponent {
   private readonly http = inject(HttpClient);
   private readonly user = this.auth.currentUser();
   readonly firstName = this.user?.firstName ?? '';
-  readonly roleLabel = this.user?.role ? USER_ROLE_LABELS[this.user.role] : 'Mon compte';
   readonly management = this.auth.hasAnyRole('admin', 'technical_director');
   readonly family = this.auth.hasAnyRole('parent', 'player')
     && !this.auth.hasAnyRole('admin', 'technical_director', 'coach', 'medical', 'analyst');

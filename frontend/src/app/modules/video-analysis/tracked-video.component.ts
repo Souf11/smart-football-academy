@@ -8,7 +8,7 @@ import { boxAt } from './video-geometry';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="flex justify-center overflow-hidden rounded-t-2xl bg-night-900">
+    <div class="flex justify-center overflow-hidden rounded-t-xl bg-night-900">
       <div class="relative w-fit">
         <video #video class="block max-h-[58vh] max-w-full" [src]="src()" playsinline preload="auto" muted
           (click)="toggle()" (play)="start()" (pause)="stop()" (ended)="stop()" (seeked)="read()"
@@ -33,7 +33,7 @@ import { boxAt } from './video-geometry';
     </div>
     @if (failed()) { <p class="p-4 text-sm text-rose-700" role="alert">La vidéo ne peut pas être lue. Rechargez la page pour obtenir un nouvel accès.</p> }
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-      <button type="button" class="btn-primary !px-4 !py-2" (click)="toggle()">{{ playing() ? 'Pause' : 'Lire' }}</button>
+      <button type="button" class="btn-primary btn-sm" (click)="toggle()">{{ playing() ? 'Pause' : 'Lire' }}</button>
       <input class="min-w-32 flex-1 accent-pitch" type="range" min="0" step="0.05" [max]="duration()" [value]="time()" aria-label="Position dans la vidéo"
         (input)="seek(+$any($event.target).value)" />
       <span class="text-sm tabular-nums text-night-900/70">{{ clock(time()) }} / {{ clock(duration()) }}</span>

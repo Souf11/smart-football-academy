@@ -5,16 +5,16 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="mb-8 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div>
         @if (eyebrow) {
-          <p class="text-sm text-night-900/55">{{ eyebrow }}</p>
+          <p class="text-sm text-night-900/70">{{ eyebrow }}</p>
         }
-        <h1 class="font-display text-[2.6rem] font-extrabold uppercase leading-none tracking-tight text-night-900">
+        <h1 class="font-display text-3xl font-bold leading-tight tracking-normal text-night-900">
           {{ title }}
         </h1>
       </div>
-      <div class="flex shrink-0 items-center gap-3">
+      <div class="flex flex-wrap items-center gap-2">
         <ng-content />
       </div>
     </div>

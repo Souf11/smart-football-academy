@@ -11,54 +11,61 @@ import { AuthService } from '../../core/services/auth.service';
 import { MatchService } from '../../core/services/match.service';
 import { PlayerService } from '../../core/services/player.service';
 import { TeamService } from '../../core/services/team.service';
+import { NoticeComponent } from '../../shared/ui/notice/notice.component';
+import { LoadingComponent } from '../../shared/ui/loading/loading.component';
+import { StatusPillComponent, PillTone } from '../../shared/ui/status-pill/status-pill.component';
+import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { PageHeaderComponent } from '../../shared/ui/page-header/page-header.component';
 
 const CONVOCATIONS: Record<ConvocationStatus, string> = {
   CONFIRMED: 'Confirmé', PENDING: 'En attente', UNAVAILABLE: 'Indisponible',
 };
 
+const CONVOCATION_TONES: Record<ConvocationStatus, PillTone> = { CONFIRMED: 'success', PENDING: 'warning', UNAVAILABLE: 'danger' };
+
 const STATUS = { SCHEDULED: 'Planifié', COMPLETED: 'Terminé', CANCELLED: 'Annulé' };
+const STATUS_TONES: Record<keyof typeof STATUS, PillTone> = { SCHEDULED: 'info', COMPLETED: 'success', CANCELLED: 'neutral' };
 
 @Component({
   selector: 'sfa-matches',
   standalone: true,
-  imports: [DatePipe, FormsModule, PageHeaderComponent, RouterLink],
+  imports: [DatePipe, FormsModule, PageHeaderComponent, RouterLink, NoticeComponent, LoadingComponent, StatusPillComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <sfa-page-header title="Matchs">
       @if (canEdit()) {
         <button type="button" class="btn-primary" [disabled]="!teamId() || busy()" (click)="openNew()">
-          Nouveau match
+          <sfa-icon name="plus" [size]="16" /> Nouveau match
         </button>
       }
     </sfa-page-header>
 
-    <div class="mb-4 flex flex-wrap items-end gap-3">
-      <label class="text-sm font-semibold">Équipe
-        <select class="input-field mt-1 min-w-48" [ngModel]="teamId()" (ngModelChange)="chooseTeam($event)">
+    <div class="toolbar justify-between">
+      <label class="field">Équipe
+        <select class="input-field min-w-48" [ngModel]="teamId()" (ngModelChange)="chooseTeam($event)">
           <option value="" disabled>Choisir une équipe</option>
           @for (team of teams.teams(); track team.id) {
             <option [value]="team.id">{{ team.name }}</option>
           }
         </select>
       </label>
-      <div class="ml-auto flex items-center gap-2">
-        <button type="button" class="btn-secondary" aria-label="Année précédente" (click)="year.update(previousYear)">‹</button>
-        <span class="text-sm">{{ year() }}</span>
-        <button type="button" class="btn-secondary" aria-label="Année suivante" (click)="year.update(nextYear)">›</button>
+      <div class="flex items-center gap-1">
+        <button type="button" class="btn-secondary btn-icon" aria-label="Année précédente" (click)="year.update(previousYear)"><sfa-icon name="chevron-left" [size]="18" /></button>
+        <span class="min-w-16 text-center text-sm font-semibold tabular-nums">{{ year() }}</span>
+        <button type="button" class="btn-secondary btn-icon" aria-label="Année suivante" (click)="year.update(nextYear)"><sfa-icon name="chevron-right" [size]="18" /></button>
       </div>
     </div>
 
-    @if (error()) { <p class="mb-4 text-sm text-rose-700" role="alert">{{ error() }}</p> }
+    <sfa-notice [message]="error()" />
     @if (createOpen()) {
       <form class="card mb-4 grid gap-3 sm:grid-cols-2" #createForm="ngForm" (ngSubmit)="createFixture()">
-        <label class="text-sm font-semibold">Compétition<input class="input-field mt-1" name="competition" [(ngModel)]="draft.competition" maxlength="160" required /></label>
-        <label class="text-sm font-semibold">Lieu<input class="input-field mt-1" name="venue" [(ngModel)]="draft.venue" maxlength="200" required /></label>
-        <label class="text-sm font-semibold">Équipe à domicile<input class="input-field mt-1" name="homeTeam" [(ngModel)]="draft.homeTeam" maxlength="160" required /></label>
-        <label class="text-sm font-semibold">Équipe à l’extérieur<input class="input-field mt-1" name="awayTeam" [(ngModel)]="draft.awayTeam" maxlength="160" required /></label>
-        <label class="text-sm font-semibold">Début<input class="input-field mt-1" type="datetime-local" name="startsAt" [(ngModel)]="draft.startsAt" required /></label>
-        <label class="text-sm font-semibold">Fin<input class="input-field mt-1" type="datetime-local" name="endsAt" [(ngModel)]="draft.endsAt" required /></label>
-        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="home" [(ngModel)]="draft.home" /> L’académie joue à domicile</label>
+        <label class="field">Compétition<input class="input-field" name="competition" [(ngModel)]="draft.competition" maxlength="160" required /></label>
+        <label class="field">Lieu<input class="input-field" name="venue" [(ngModel)]="draft.venue" maxlength="200" required /></label>
+        <label class="field">Équipe à domicile<input class="input-field" name="homeTeam" [(ngModel)]="draft.homeTeam" maxlength="160" required /></label>
+        <label class="field">Équipe à l’extérieur<input class="input-field" name="awayTeam" [(ngModel)]="draft.awayTeam" maxlength="160" required /></label>
+        <label class="field">Début<input class="input-field" type="datetime-local" name="startsAt" [(ngModel)]="draft.startsAt" required /></label>
+        <label class="field">Fin<input class="input-field" type="datetime-local" name="endsAt" [(ngModel)]="draft.endsAt" required /></label>
+        <label class="check sm:col-span-2"><input type="checkbox" name="home" [(ngModel)]="draft.home" /> L’académie joue à domicile</label>
         <div class="flex flex-wrap gap-2">
           <button type="submit" class="btn-primary" [disabled]="busy() || loading() || createForm.invalid">{{ editing() ? 'Enregistrer le match' : 'Créer le match' }}</button>
           <button type="button" class="btn-secondary" [disabled]="busy()" (click)="createOpen.set(false)">Fermer</button>
@@ -66,58 +73,62 @@ const STATUS = { SCHEDULED: 'Planifié', COMPLETED: 'Terminé', CANCELLED: 'Annu
       </form>
     }
 
-    <section class="card">
-      <h2 class="mb-2 font-display text-xl font-bold">Calendrier et résultats</h2>
-      @if (loading()) { <p role="status" class="text-sm text-night-900/60">Chargement des matchs…</p> }
+    <div class="grid items-start gap-5" [class]="selected() ? 'lg:grid-cols-[20rem_minmax(0,1fr)]' : ''">
+    <section class="panel">
+      <div class="panel-head"><h2 class="section-title">Calendrier et résultats</h2></div>
+      @if (loading() || teamsLoading()) { <div class="p-5"><sfa-loading label="Chargement des matchs…" /></div> }
       @else {
-        <ul class="divide-y">
+        <ul class="max-h-80 divide-y overflow-y-auto lg:max-h-[70vh]">
           @for (fixture of fixtures(); track fixture.id) {
             <li>
-              <button type="button" class="flex w-full flex-wrap items-center justify-between gap-2 py-3 text-left text-sm" (click)="select(fixture.id)"
-                      [class.text-pitch-700]="selectedId() === fixture.id" [attr.aria-pressed]="selectedId() === fixture.id">
-                <span>
-                  <strong>{{ fixture.homeTeam }} – {{ fixture.awayTeam }}</strong>
-                  <span class="block">{{ fixture.startsAt | date:'dd/MM/yyyy HH:mm' }} · {{ fixture.competition }}</span>
+              <button type="button" class="block w-full px-5 py-3 text-left text-sm transition-colors focus-visible:outline-offset-[-2px]" (click)="select(fixture.id)"
+                      [class]="selectedId() === fixture.id ? 'bg-pitch-50' : 'hover:bg-mist'" [attr.aria-pressed]="selectedId() === fixture.id">
+                <span class="mb-1 flex items-center justify-between gap-2 text-xs text-night-900/70">
+                  <span class="tabular-nums">{{ fixture.startsAt | date:'EEE d MMM, HH:mm' }}</span>
+                  @if (fixture.status === 'CANCELLED') { <sfa-status-pill [label]="status[fixture.status]" /> }
                 </span>
-                @if (fixture.scoreHome !== null && fixture.scoreAway !== null) {
-                  <strong>{{ fixture.scoreHome }} – {{ fixture.scoreAway }}</strong>
-                } @else { <span>{{ status[fixture.status] }}</span> }
+                <span class="flex justify-between gap-3 font-semibold"><span>{{ fixture.homeTeam }}</span><span class="tabular-nums">{{ fixture.scoreHome }}</span></span>
+                <span class="flex justify-between gap-3 font-semibold"><span>{{ fixture.awayTeam }}</span><span class="tabular-nums">{{ fixture.scoreAway }}</span></span>
               </button>
             </li>
-          } @empty { <li class="py-2 text-sm text-night-900/60">{{ teamId() ? 'Aucun match cette année.' : 'Aucune équipe disponible.' }}</li> }
+          } @empty { <li class="empty">{{ teamId() ? 'Aucun match cette année.' : 'Aucune équipe disponible.' }}</li> }
         </ul>
       }
     </section>
 
     @if (selected(); as fixture) {
-      <section class="card mt-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
+      <section class="card min-w-0">
+        <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 class="font-display text-xl font-bold">{{ fixture.homeTeam }} – {{ fixture.awayTeam }}</h2>
-            <p class="mt-1 text-sm text-night-900/65">{{ fixture.venue }} · {{ status[fixture.status] }}</p>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h2 class="section-title !text-2xl">{{ fixture.homeTeam }} {{ fixture.scoreHome !== null && fixture.scoreAway !== null ? fixture.scoreHome + ' – ' + fixture.scoreAway : '–' }} {{ fixture.awayTeam }}</h2>
+              <sfa-status-pill [label]="status[fixture.status]" [tone]="statusTones[fixture.status]" />
+            </div>
+            <p class="muted mt-1">{{ fixture.startsAt | date:'EEEE d MMMM, HH:mm' }}, {{ fixture.venue }}</p>
+            <p class="muted">{{ fixture.competition }}</p>
           </div>
           <div class="flex flex-wrap gap-2">
             @if (canEdit() && fixture.status === 'SCHEDULED') {
-              <button type="button" class="btn-secondary" [disabled]="busy()" (click)="openEdit(fixture)">Modifier le match</button>
+              <button type="button" class="btn-secondary btn-sm" [disabled]="busy()" (click)="openEdit(fixture)">Modifier le match</button>
             }
             @if (auth.hasAnyRole('admin', 'technical_director', 'coach', 'medical', 'analyst', 'parent', 'player')) {
-              <a class="btn-secondary" routerLink="/analyse-video"
-                 [queryParams]="{ teamId: fixture.teamId, matchId: fixture.id, matchLabel: fixture.homeTeam + ' – ' + fixture.awayTeam }">Analyse vidéo</a>
+              <a class="btn-secondary btn-sm" routerLink="/analyse-video"
+                 [queryParams]="{ teamId: fixture.teamId, matchId: fixture.id, matchLabel: fixture.homeTeam + ' – ' + fixture.awayTeam }"><sfa-icon name="video" [size]="16" /> Analyse vidéo</a>
             }
           </div>
         </div>
 
-        @if (detailsLoading()) { <p class="mt-4 text-sm" role="status">Chargement de la composition…</p> }
+        @if (detailsLoading()) { <div class="mt-5"><sfa-loading label="Chargement de la composition…" /></div> }
         @else {
-          <div class="mt-5 grid gap-6 lg:grid-cols-2">
+          <div class="mt-5 grid gap-6 border-t pt-5 xl:grid-cols-2">
             @if (canEdit() || convocation().length) {
               <div>
-                <h3 class="font-semibold">Convocation</h3>
-                <p class="mb-2 text-sm text-night-900/65">{{ fixture.convocationPublished ? 'Publiée' : 'En préparation' }} · {{ convocation().length }} joueur(s)</p>
+                <h3 class="section-title !text-lg">Convocation</h3>
+                <p class="muted mb-2">{{ fixture.convocationPublished ? 'Publiée' : 'En préparation' }}, {{ convocation().length }} {{ convocation().length > 1 ? 'joueurs' : 'joueur' }}</p>
                 @if (canEdit() && fixture.status === 'SCHEDULED' && !fixture.convocationPublished) {
-                  <ul class="max-h-56 divide-y overflow-auto">
+                  <ul class="max-h-72 divide-y overflow-auto rounded-lg border px-3">
                     @for (player of roster(); track player.id) {
-                      <li class="py-2 text-sm"><label class="flex items-center gap-2">
+                      <li class="py-2 text-sm"><label class="check">
                         <input type="checkbox" [checked]="draftRoster().has(player.id)" (change)="togglePlayer(player.id)" [disabled]="busy()" />
                         {{ player.firstName }} {{ player.lastName }}
                       </label></li>
@@ -131,11 +142,11 @@ const STATUS = { SCHEDULED: 'Planifié', COMPLETED: 'Terminé', CANCELLED: 'Annu
                   <ul class="divide-y text-sm">
                     @for (entry of convocation(); track entry.playerId) {
                       <li class="flex flex-wrap items-center justify-between gap-2 py-2">
-                        <span>{{ playerName(entry.playerId) }} · {{ convocationLabels[entry.status] }}</span>
+                        <span class="flex flex-1 flex-wrap items-center justify-between gap-2"><span class="font-medium">{{ playerName(entry.playerId) }}</span><sfa-status-pill [label]="convocationLabels[entry.status]" [tone]="convocationTones[entry.status]" /></span>
                         @if (!canEdit() && fixture.status === 'SCHEDULED' && fixture.convocationPublished) {
                           <span class="flex gap-2">
-                            <button type="button" class="btn-secondary px-2 py-1" [disabled]="busy() || entry.status === 'CONFIRMED'" (click)="respond(fixture.id, entry.playerId, 'CONFIRMED')">Confirmer</button>
-                            <button type="button" class="btn-secondary px-2 py-1" [disabled]="busy() || entry.status === 'UNAVAILABLE'" (click)="respond(fixture.id, entry.playerId, 'UNAVAILABLE')">Indisponible</button>
+                            <button type="button" class="btn-secondary btn-sm" [disabled]="busy() || entry.status === 'CONFIRMED'" (click)="respond(fixture.id, entry.playerId, 'CONFIRMED')">Confirmer</button>
+                            <button type="button" class="btn-secondary btn-sm" [disabled]="busy() || entry.status === 'UNAVAILABLE'" (click)="respond(fixture.id, entry.playerId, 'UNAVAILABLE')">Indisponible</button>
                           </span>
                         }
                       </li>
@@ -145,7 +156,7 @@ const STATUS = { SCHEDULED: 'Planifié', COMPLETED: 'Terminé', CANCELLED: 'Annu
               </div>
             }
             <div>
-              <h3 class="font-semibold">Composition {{ fixture.formation ?? '' }}</h3>
+              <h3 class="section-title !text-lg">Composition {{ fixture.formation ?? '' }}</h3>
               @if (lineup().length) {
                 <div class="relative my-2 aspect-[16/10] overflow-hidden rounded-lg border-8 border-pitch-700 bg-pitch-700" aria-hidden="true">
                   <div class="absolute inset-1 border border-white/40"></div>
@@ -159,13 +170,13 @@ const STATUS = { SCHEDULED: 'Planifié', COMPLETED: 'Terminé', CANCELLED: 'Annu
               }
               <ul class="my-2 divide-y text-sm">
                 @for (slot of lineup(); track slot.playerId) {
-                  <li class="py-2">{{ slot.jerseyNumber }} · {{ playerName(slot.playerId) }}{{ slot.goalkeeper ? ' · Gardien' : '' }}{{ slot.captain ? ' · Capitaine' : '' }}</li>
-                } @empty { <li class="py-2 text-night-900/65">Aucune composition enregistrée.</li> }
+                  <li class="flex items-center gap-3 py-2"><span class="w-6 text-right font-semibold tabular-nums">{{ slot.jerseyNumber }}</span><span class="font-medium">{{ playerName(slot.playerId) }}</span><span class="ml-auto text-night-900/70">{{ slot.goalkeeper ? 'Gardien' : '' }}{{ slot.goalkeeper && slot.captain ? ', ' : '' }}{{ slot.captain ? 'Capitaine' : '' }}</span></li>
+                } @empty { <li class="py-2 text-night-900/70">Aucune composition enregistrée.</li> }
               </ul>
               @if (canEdit() && fixture.status === 'SCHEDULED' && fixture.convocationPublished) {
                 <form class="mb-2 flex flex-wrap items-end gap-2" #formationForm="ngForm" (ngSubmit)="saveFormation(fixture.id)">
-                  <label class="text-sm font-semibold">Formation
-                    <input class="input-field mt-1 w-32" name="formation" placeholder="4-3-3" pattern="[1-5](-[1-5]){1,4}" [(ngModel)]="draftFormation" required />
+                  <label class="field">Formation
+                    <input class="input-field w-32" name="formation" placeholder="4-3-3" pattern="[1-5](-[1-5]){1,4}" [(ngModel)]="draftFormation" required />
                   </label>
                   <button type="submit" class="btn-secondary" [disabled]="formationForm.invalid || busy()">Enregistrer la formation</button>
                 </form>
@@ -173,20 +184,24 @@ const STATUS = { SCHEDULED: 'Planifié', COMPLETED: 'Terminé', CANCELLED: 'Annu
                 @if (editingLineup()) {
                   <form class="mt-3 space-y-3" #lineupForm="ngForm" (ngSubmit)="saveLineup(fixture.id)">
                     @for (slot of draftLineup; track $index; let index = $index) {
-                      <fieldset class="grid grid-cols-2 gap-2 rounded-lg border p-2 text-sm">
-                        <legend>Joueur {{ index + 1 }}</legend>
-                        <select class="input-field col-span-2" aria-label="Joueur" [name]="'player' + index" [(ngModel)]="slot.playerId" required>
-                          <option value="">Choisir un joueur</option>
-                          @for (entry of lineupCandidates(); track entry.playerId) {
-                            <option [value]="entry.playerId">{{ playerName(entry.playerId) }}</option>
-                          }
-                        </select>
-                        <label>N° <input class="input-field" type="number" min="1" max="99" [name]="'jersey' + index" [(ngModel)]="slot.jerseyNumber" required /></label>
-                        <button type="button" class="btn-secondary self-end" (click)="removeSlot(index)">Retirer</button>
-                        <label>Position X (%) <input class="input-field" type="number" min="0" max="100" step="any" [name]="'x' + index" [(ngModel)]="slot.x" required /></label>
-                        <label>Position Y (%) <input class="input-field" type="number" min="0" max="100" step="any" [name]="'y' + index" [(ngModel)]="slot.y" required /></label>
-                        <label><input type="checkbox" [name]="'keeper' + index" [(ngModel)]="slot.goalkeeper" /> Gardien</label>
-                        <label><input type="checkbox" [name]="'captain' + index" [(ngModel)]="slot.captain" /> Capitaine</label>
+                      <fieldset class="grid grid-cols-4 gap-x-3 gap-y-2.5 border-t pt-4 text-sm">
+                        <legend class="sr-only">Joueur {{ index + 1 }}</legend>
+                        <label class="field col-span-3">Joueur {{ index + 1 }}
+                          <select class="input-field" [name]="'player' + index" [(ngModel)]="slot.playerId" required>
+                            <option value="">Choisir un joueur</option>
+                            @for (entry of lineupCandidates(); track entry.playerId) {
+                              <option [value]="entry.playerId">{{ playerName(entry.playerId) }}</option>
+                            }
+                          </select>
+                        </label>
+                        <label class="field">N° <input class="input-field" type="number" min="1" max="99" [name]="'jersey' + index" [(ngModel)]="slot.jerseyNumber" required /></label>
+                        <label class="field col-span-2">Position X (%) <input class="input-field" type="number" min="0" max="100" step="any" [name]="'x' + index" [(ngModel)]="slot.x" required /></label>
+                        <label class="field col-span-2">Position Y (%) <input class="input-field" type="number" min="0" max="100" step="any" [name]="'y' + index" [(ngModel)]="slot.y" required /></label>
+                        <div class="col-span-4 flex flex-wrap items-center gap-x-5 gap-y-2">
+                          <label class="check"><input type="checkbox" [name]="'keeper' + index" [(ngModel)]="slot.goalkeeper" /> Gardien</label>
+                          <label class="check"><input type="checkbox" [name]="'captain' + index" [(ngModel)]="slot.captain" /> Capitaine</label>
+                          <button type="button" class="btn-link-danger ml-auto" [attr.aria-label]="'Retirer le joueur ' + (index + 1)" (click)="removeSlot(index)">Retirer</button>
+                        </div>
                       </fieldset>
                     }
                     <div class="flex flex-wrap gap-2">
@@ -201,15 +216,16 @@ const STATUS = { SCHEDULED: 'Planifié', COMPLETED: 'Terminé', CANCELLED: 'Annu
         }
 
         @if (canEdit() && fixture.status === 'SCHEDULED') {
-          <form class="mt-5 flex flex-wrap items-end gap-2 border-t pt-4" #scoreForm="ngForm" (ngSubmit)="saveResult(fixture.id)">
-            <label class="text-sm">Score domicile<input class="input-field mt-1 w-24" type="number" min="0" max="99" name="homeScore" [(ngModel)]="scoreHome" required /></label>
-            <label class="text-sm">Score extérieur<input class="input-field mt-1 w-24" type="number" min="0" max="99" name="awayScore" [(ngModel)]="scoreAway" required /></label>
+          <form class="mt-5 flex flex-wrap items-end gap-3 border-t pt-4" #scoreForm="ngForm" (ngSubmit)="saveResult(fixture.id)">
+            <label class="field">Score domicile<input class="input-field w-24" type="number" min="0" max="99" name="homeScore" [(ngModel)]="scoreHome" required /></label>
+            <label class="field">Score extérieur<input class="input-field w-24" type="number" min="0" max="99" name="awayScore" [(ngModel)]="scoreAway" required /></label>
             <button class="btn-primary" type="submit" [disabled]="scoreForm.invalid || busy()">Enregistrer le résultat</button>
-            <button class="btn-secondary ml-auto" type="button" [disabled]="busy()" (click)="cancel(fixture.id)">Annuler le match</button>
+            <button class="btn-danger ml-auto" type="button" [disabled]="busy()" (click)="cancel(fixture.id)">Annuler le match</button>
           </form>
         }
       </section>
     }
+    </div>
   `,
 })
 export class MatchesComponent {
@@ -220,6 +236,7 @@ export class MatchesComponent {
   private readonly destroyRef = inject(DestroyRef);
   readonly teams = inject(TeamService);
   readonly error = signal('');
+  readonly teamsLoading = signal(true);
   readonly loading = signal(false);
   readonly detailsLoading = signal(false);
   readonly busy = signal(false);
@@ -242,7 +259,9 @@ export class MatchesComponent {
   readonly lineupCandidates = computed(() => this.convocation().filter((entry) => entry.status !== 'UNAVAILABLE'));
   readonly canEdit = computed(() => this.auth.currentUser()?.roles.some((r) => r === 'coach' || r === 'technical_director') ?? false);
   readonly convocationLabels = CONVOCATIONS;
+  readonly convocationTones = CONVOCATION_TONES;
   readonly status = STATUS;
+  readonly statusTones = STATUS_TONES;
 
   private readonly range = computed(() => ({ teamId: this.teamId(), year: this.year() }));
   draft = this.emptyDraft();
@@ -256,7 +275,7 @@ export class MatchesComponent {
     const initialYear = Number(focus.get('year'));
     if (Number.isInteger(initialYear) && initialYear >= 1900 && initialYear <= 9998) this.year.set(initialYear);
     let focusId = focus.get('matchId');
-    this.teams.list().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.teams.list().pipe(finalize(() => this.teamsLoading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (teams) => this.teamId.set(teams.find((team) => team.id === focus.get('teamId'))?.id ?? teams[0]?.id ?? ''),
       error: (error) => this.error.set(requestError(error, 'Impossible de charger les équipes.')),
     });

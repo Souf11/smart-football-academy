@@ -20,36 +20,36 @@ export interface Identity { player: Player; jersey: number }
           <img class="h-20 w-20 rounded-xl object-cover" [src]="'data:image/jpeg;base64,' + item.stats.thumbnail" alt="Joueur tel qu’il apparaît dans la vidéo" />
         }
         <div class="min-w-0">
-          <h2 class="truncate font-display text-2xl font-bold">{{ item.stats.playerName }}</h2>
+          <h2 class="section-title truncate">{{ item.stats.playerName }}</h2>
           <p class="text-sm text-night-900/70">
             @if (item.identificationValidated) { N° {{ item.stats.jerseyNumber }} · }
             {{ item.reviewedByCoach ? 'Rapport publié' : item.identificationValidated ? 'Prêt à publier' : 'Joueur à identifier' }}
           </p>
-          <p class="text-sm text-night-900/70">{{ item.matchLabel }}, {{ item.completedAt | date:'dd/MM/yyyy' }}</p>
+          <p class="text-sm text-night-900/70">{{ item.matchLabel }}, {{ item.completedAt | date:'d MMM yyyy' }}</p>
         </div>
       </div>
 
       @if (canReview() && !item.reviewedByCoach) {
         <form class="mt-5 rounded-xl bg-mist p-4" #form="ngForm" (ngSubmit)="submit()">
           <div class="grid grid-cols-[1fr_5.5rem] gap-2">
-            <label class="text-sm font-semibold">Qui est ce joueur ?
-              <select class="input-field mt-1 !px-3 !py-2" name="player" [ngModel]="playerId()" (ngModelChange)="choose($event)" required>
+            <label class="field">Qui est ce joueur ?
+              <select class="input-field" name="player" [ngModel]="playerId()" (ngModelChange)="choose($event)" required>
                 <option value="" disabled>Choisir</option>
                 @for (player of players(); track player.id) {
                   <option [value]="player.id" [disabled]="taken().has(player.id) && player.id !== item.stats.playerId">{{ player.firstName }} {{ player.lastName }}{{ taken().has(player.id) && player.id !== item.stats.playerId ? ' (déjà associé)' : '' }}</option>
                 }
               </select>
             </label>
-            <label class="text-sm font-semibold">Numéro
-              <input class="input-field mt-1 !px-3 !py-2" type="number" name="jersey" min="1" max="99" [ngModel]="jersey()" (ngModelChange)="jersey.set($event)" required />
+            <label class="field">Numéro
+              <input class="input-field" type="number" name="jersey" min="1" max="99" [ngModel]="jersey()" (ngModelChange)="jersey.set($event)" required />
             </label>
           </div>
           <div class="mt-3 flex flex-wrap gap-2">
-            <button type="submit" [class]="item.identificationValidated ? 'btn-secondary !py-2' : 'btn-primary !py-2'" [disabled]="busy() || form.invalid">
+            <button type="submit" [class]="item.identificationValidated ? 'btn-secondary btn-sm' : 'btn-primary btn-sm'" [disabled]="busy() || form.invalid">
               {{ item.identificationValidated ? 'Corriger' : 'Valider l’identité' }}
             </button>
             @if (item.identificationValidated) {
-              <button type="button" class="btn-primary !py-2" [disabled]="busy()" (click)="publish.emit(item)">Publier pour la famille</button>
+              <button type="button" class="btn-primary btn-sm" [disabled]="busy()" (click)="publish.emit(item)">Publier pour la famille</button>
             }
           </div>
         </form>
@@ -57,27 +57,27 @@ export interface Identity { player: Player; jersey: number }
 
       @if (item.stats.distanceKm !== null) {
         <dl class="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
-          <div><dt class="text-sm text-night-900/70">Distance</dt><dd class="font-display text-3xl font-bold tabular-nums">
-            @if (item.stats.distanceKm < 1) { {{ format(item.stats.distanceKm * 1000) }} <span class="text-lg">m</span> }
-            @else { {{ format(item.stats.distanceKm, 2) }} <span class="text-lg">km</span> }
+          <div><dt class="text-sm text-night-900/70">Distance</dt><dd class="font-display text-2xl font-bold tabular-nums">
+            @if (item.stats.distanceKm < 1) { {{ format(item.stats.distanceKm * 1000) }} <span class="text-base">m</span> }
+            @else { {{ format(item.stats.distanceKm, 2) }} <span class="text-base">km</span> }
           </dd></div>
-          <div><dt class="text-sm text-night-900/70">Vitesse maximale</dt><dd class="font-display text-3xl font-bold tabular-nums">{{ format(item.stats.topSpeedKmh, 1) }} <span class="text-lg">km/h</span></dd></div>
+          <div><dt class="text-sm text-night-900/70">Vitesse maximale</dt><dd class="font-display text-2xl font-bold tabular-nums">{{ format(item.stats.topSpeedKmh, 1) }} <span class="text-base">km/h</span></dd></div>
           @if (item.stats.avgSpeedKmh !== null) {
-            <div><dt class="text-sm text-night-900/70">Vitesse moyenne</dt><dd class="font-display text-3xl font-bold tabular-nums">{{ format(item.stats.avgSpeedKmh, 1) }} <span class="text-lg">km/h</span></dd></div>
+            <div><dt class="text-sm text-night-900/70">Vitesse moyenne</dt><dd class="font-display text-2xl font-bold tabular-nums">{{ format(item.stats.avgSpeedKmh, 1) }} <span class="text-base">km/h</span></dd></div>
           }
-          <div><dt class="text-sm text-night-900/70">Sprints</dt><dd class="font-display text-3xl font-bold tabular-nums">{{ item.stats.sprints }}</dd></div>
+          <div><dt class="text-sm text-night-900/70">Sprints</dt><dd class="font-display text-2xl font-bold tabular-nums">{{ item.stats.sprints }}</dd></div>
           @if (item.stats.highIntensityKm !== null) {
-            <div><dt class="text-sm text-night-900/70">Course intense</dt><dd class="font-display text-3xl font-bold tabular-nums">{{ format(item.stats.highIntensityKm * 1000) }} <span class="text-lg">m</span></dd></div>
+            <div><dt class="text-sm text-night-900/70">Course intense</dt><dd class="font-display text-2xl font-bold tabular-nums">{{ format(item.stats.highIntensityKm * 1000) }} <span class="text-base">m</span></dd></div>
           }
           @if (item.stats.teamPossessionPct !== null) {
-            <div><dt class="text-sm text-night-900/70">Possession de l’équipe</dt><dd class="font-display text-3xl font-bold tabular-nums">{{ format(item.stats.teamPossessionPct) }} <span class="text-lg">%</span></dd></div>
+            <div><dt class="text-sm text-night-900/70">Possession de l’équipe</dt><dd class="font-display text-2xl font-bold tabular-nums">{{ format(item.stats.teamPossessionPct) }} <span class="text-base">%</span></dd></div>
           }
         </dl>
       } @else {
         <div class="mt-6 rounded-xl bg-amber-50 p-4 text-sm">
           <p class="font-semibold">Distances et vitesses non mesurées</p>
           <p class="mt-1">Le terrain n’a pas été repéré sur cette vidéo.</p>
-          @if (canCalibrate()) { <button type="button" class="btn-secondary mt-3 !py-2" (click)="calibrate.emit()">Repérer le terrain</button> }
+          @if (canCalibrate()) { <button type="button" class="btn-secondary btn-sm mt-3" (click)="calibrate.emit()">Repérer le terrain</button> }
         </div>
       }
 
@@ -92,7 +92,7 @@ export interface Identity { player: Player; jersey: number }
         @if (item.stats.passes === null) { Les passes et les tirs ne sont pas mesurés. }
         @else { Passes : {{ item.stats.passes }}. }
       </p>
-      <button type="button" class="btn-secondary mt-4 !py-2" [disabled]="busy()" (click)="export.emit(item)">Exporter en PDF</button>
+      <button type="button" class="btn-secondary btn-sm mt-4" [disabled]="busy()" (click)="export.emit(item)">Exporter en PDF</button>
     }
   `,
 })
