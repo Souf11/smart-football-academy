@@ -3,15 +3,15 @@ package com.smartfootball.gateway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
+import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.mockJwt;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK, properties = {
-        "spring.cloud.gateway.enabled=false",
+        "spring.cloud.gateway.server.webflux.enabled=false",
         "spring.autoconfigure.exclude=org.springframework.cloud.gateway.config.GatewayRedisAutoConfiguration",
         "management.health.redis.enabled=false",
         "sfa.cors.allowed-origins=http://localhost:4200"
@@ -19,7 +19,7 @@ import static org.springframework.security.test.web.reactive.server.SecurityMock
 @AutoConfigureWebTestClient
 class GatewaySecurityTest {
     @Autowired WebTestClient client;
-    @MockBean ReactiveJwtDecoder decoder;
+    @MockitoBean ReactiveJwtDecoder decoder;
     @BeforeEach void giveMockRequestsAnAbsoluteOrigin() {
         client = client.mutate().baseUrl("http://localhost").build();
     }

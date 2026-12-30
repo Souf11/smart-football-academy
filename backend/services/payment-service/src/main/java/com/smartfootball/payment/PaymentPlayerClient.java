@@ -1,6 +1,6 @@
 package com.smartfootball.payment;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.smartfootball.common.api.NotFoundException;
 import com.smartfootball.common.tenant.TenantContext;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,9 +46,9 @@ class PaymentPlayerClient {
             JsonNode player = client.get().uri("/api/v1/players/{id}", playerId)
                     .headers(headers -> headers.setBearerAuth(authentication.getToken().getTokenValue()))
                     .retrieve().body(JsonNode.class);
-            if (player == null || !playerId.toString().equals(player.path("id").asText()))
+            if (player == null || !playerId.toString().equals(player.path("id").asString("")))
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "The player service returned an invalid player response.");
-            if (player.has("academyId") && !academy.toString().equals(player.path("academyId").asText()))
+            if (player.has("academyId") && !academy.toString().equals(player.path("academyId").asString("")))
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "The player service returned an invalid academy response.");
         } catch (RestClientResponseException ex) {
             if (ex.getStatusCode().value() == 404) throw new NotFoundException("Player not found in this academy.");

@@ -1,11 +1,18 @@
 package com.smartfootball.player;
 
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 import com.smartfootball.common.tenant.TenantContext;
+import java.io.DataInputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import static org.assertj.core.api.Assertions.*;
 
 class DocumentStorageTest {
@@ -50,5 +57,45 @@ class DocumentStorageTest {
         TenantContext.runAs(academy, () -> assertThatThrownBy(() -> signer.download(document))
                 .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class,
                         failure -> assertThat(failure.getStatusCode().value()).isEqualTo(409)));
+    }
+    private PlayerDtos.DocumentInput uploadThroughRealSockets(String antivirusReply, String filename, List<String> stored) throws Exception {
+        var loopback = InetAddress.getLoopbackAddress();
+        HttpServer objects = HttpServer.create(new InetSocketAddress(loopback, 0), 0);
+        objects.createContext("/", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            if (exchange.getRequestMethod().equals("PUT")) stored.add(exchange.getRequestURI().getPath());
+            exchange.getResponseHeaders().add("ETag", "\"test\"");
+            exchange.sendResponseHeaders(200, -1); exchange.close();
+        });
+        objects.start();
+        try (ServerSocket antivirus = new ServerSocket(0, 1, loopback)) {
+            Thread.ofVirtual().start(() -> {
+                try (var client = antivirus.accept()) {
+                    var in = new DataInputStream(client.getInputStream());
+                    in.readNBytes("zINSTREAM\0".length());
+                    for (int length = in.readInt(); length > 0; length = in.readInt()) in.readNBytes(length);
+                    client.getOutputStream().write((antivirusReply + "\0").getBytes(StandardCharsets.US_ASCII));
+                } catch (java.io.IOException ex) { throw new java.io.UncheckedIOException(ex); }
+            });
+            String endpoint = "http://127.0.0.1:" + objects.getAddress().getPort();
+            var target = new DocumentStorage(endpoint, endpoint, "us-east-1", "test-key", "test-secret", "documents", "127.0.0.1", antivirus.getLocalPort());
+            var file = new MockMultipartFile("file", filename, "application/pdf", "%PDF-1.7\nexample".getBytes(StandardCharsets.UTF_8)) {
+                @Override public String getOriginalFilename() { return filename; }
+            };
+            return TenantContext.withTenant(UUID.randomUUID(), () -> target.upload(UUID.randomUUID(), "LICENSE", null, file));
+        } finally { objects.stop(0); }
+    }
+    @Test void storesACleanDocumentUnderItsBareNameAndCopesWithoutOne() throws Exception {
+        var stored = new CopyOnWriteArrayList<String>();
+        var named = uploadThroughRealSockets("stream: OK", "C:\\scans\\licence.pdf", stored);
+        assertThat(named.fileName()).isEqualTo("licence.pdf");
+        assertThat(stored).containsExactly("/documents/" + named.storageKey());
+        assertThat(uploadThroughRealSockets("stream: OK", null, stored).fileName()).isEqualTo("document");
+    }
+    @Test void neverStoresAnInfectedDocument() {
+        var stored = new CopyOnWriteArrayList<String>();
+        assertThatThrownBy(() -> uploadThroughRealSockets("stream: Test-Signature FOUND", "a.pdf", stored))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("antivirus");
+        assertThat(stored).isEmpty();
     }
 }

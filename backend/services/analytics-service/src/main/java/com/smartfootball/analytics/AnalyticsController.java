@@ -14,12 +14,12 @@ public class AnalyticsController {
     public AnalyticsController(AnalyticsService service) { this.service = service; }
     @GetMapping("/reports") @PreAuthorize("@analyticsAccess.team(#teamId)")
     public Page<AnalyticsDtos.ReportView> reports(@RequestParam UUID teamId,
-            @PageableDefault(size = 20, sort = "run.completedAt", direction = Sort.Direction.DESC) Pageable page) {
+            @PageableDefault(size = 20, sort = {"run.completedAt", "id"}, direction = Sort.Direction.DESC) Pageable page) {
         return service.listTeam(teamId, page);
     }
     @GetMapping("/players/{playerId}/reports") @PreAuthorize("@analyticsAccess.player(#playerId)")
     public Page<AnalyticsDtos.ReportView> player(@PathVariable UUID playerId,
-            @PageableDefault(size = 20, sort = "run.completedAt", direction = Sort.Direction.DESC) Pageable page) {
+            @PageableDefault(size = 20, sort = {"run.completedAt", "id"}, direction = Sort.Direction.DESC) Pageable page) {
         return service.listPlayer(playerId, page);
     }
     @GetMapping("/reports/{id}") @PreAuthorize("@analyticsAccess.report(#id)")

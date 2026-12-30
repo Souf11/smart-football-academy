@@ -15,7 +15,7 @@ class PaymentExportController {
     ResponseEntity<byte[]> export(@RequestParam(defaultValue = "xlsx") String format, @RequestParam(required = false) UUID playerId) {
         List<List<String>> rows = new ArrayList<>(); Page<PaymentDtos.PaymentView> page; int number = 0;
         do {
-            page = payments.list(playerId, PageRequest.of(number++, 200, Sort.by("dueDate")));
+            page = payments.list(playerId, PageRequest.of(number++, 200, Sort.by("dueDate", "id")));
             for (var p : page) rows.add(List.of(p.id().toString(), p.playerId().toString(), p.planLabel(), p.amount().toPlainString(), p.dueDate().toString(), p.status()));
             if (rows.size() > 5000) throw new IllegalArgumentException("Narrow the export to at most 5,000 invoices.");
         } while (page.hasNext());

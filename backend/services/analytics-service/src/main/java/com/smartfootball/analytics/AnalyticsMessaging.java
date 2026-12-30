@@ -1,6 +1,6 @@
 package com.smartfootball.analytics;
 
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.databind.*;
 import com.smartfootball.common.tenant.TenantContext;
 import com.smartfootball.common.tenant.TenantOperations;
 import jakarta.validation.Validator;
@@ -46,35 +46,35 @@ class AnalyticsResultListener {
     public void receive(Message message) {
         try {
             JsonNode node = mapper.readTree(message.getBody());
-            UUID academyId = UUID.fromString(node.path("academyId").asText());
+            UUID academyId = UUID.fromString(node.path("academyId").asString(""));
             TenantContext.runAs(academyId, () -> {
                 tenants.register(academyId);
                 transaction.executeWithoutResult(ignored -> ingest(node));
             });
-        } catch (IllegalArgumentException | java.io.IOException ex) {
+        } catch (IllegalArgumentException | tools.jackson.core.JacksonException ex) {
             throw new AmqpRejectAndDontRequeueException("Invalid analysis event", ex);
         }
     }
     private void ingest(JsonNode node) {
         if (node.path("schemaVersion").asInt() != 1) throw new IllegalArgumentException("Unsupported analysis event version");
-        if (node.path("type").asText().equals("analysis.requested")) {
-            UUID jobId = UUID.fromString(node.path("jobId").asText());
+        if (node.path("type").asString("").equals("analysis.requested")) {
+            UUID jobId = UUID.fromString(node.path("jobId").asString(""));
             if (requests.existsById(jobId)) return;
             AnalysisRequest request = new AnalysisRequest();
-            request.assignRequest(jobId, java.time.Instant.parse(node.path("createdAt").asText()));
-            request.videoId = UUID.fromString(node.path("videoId").asText());
-            request.teamId = UUID.fromString(node.path("teamId").asText());
-            if (node.hasNonNull("matchId")) request.matchId = UUID.fromString(node.path("matchId").asText());
-            request.title = node.path("title").asText(); request.category = node.path("category").asText();
+            request.assignRequest(jobId, java.time.Instant.parse(node.path("createdAt").asString("")));
+            request.videoId = UUID.fromString(node.path("videoId").asString(""));
+            request.teamId = UUID.fromString(node.path("teamId").asString(""));
+            if (node.hasNonNull("matchId")) request.matchId = UUID.fromString(node.path("matchId").asString(""));
+            request.title = node.path("title").asString(""); request.category = node.path("category").asString("");
             if (request.title.isBlank() || request.title.length() > 200 || request.category.isBlank() || request.category.length() > 30)
                 throw new IllegalArgumentException("Invalid request metadata");
             requests.save(request);
-        } else if (node.path("type").asText().equals("analysis.completed")) {
+        } else if (node.path("type").asString("").equals("analysis.completed")) {
             try {
                 AnalyticsDtos.Completion event = mapper.treeToValue(node, AnalyticsDtos.Completion.class);
                 if (!validator.validate(event).isEmpty()) throw new IllegalArgumentException("Invalid analysis metrics");
                 service.ingest(event);
-            } catch (com.fasterxml.jackson.core.JsonProcessingException ex) { throw new IllegalArgumentException("Invalid analysis result", ex); }
+            } catch (tools.jackson.core.JacksonException ex) { throw new IllegalArgumentException("Invalid analysis result", ex); }
         } else throw new IllegalArgumentException("Unsupported analysis event type");
     }
 }

@@ -1,14 +1,14 @@
 package com.smartfootball.analytics;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.smartfootball.common.tenant.TenantContext;
 import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -35,8 +35,8 @@ class AnalyticsIntegrationTest {
     @Autowired TransactionTemplate transaction;
     @Autowired ObjectMapper mapper;
     @Autowired MockMvc mvc;
-    @MockBean JwtDecoder decoder;
-    @MockBean ReportConsentClient consent;
+    @MockitoBean JwtDecoder decoder;
+    @MockitoBean ReportConsentClient consent;
     private final UUID academy = UUID.randomUUID(), team = UUID.randomUUID(), player = UUID.randomUUID();
     private RequestPostProcessor actor(String role) {
         return jwt().jwt(j -> j.subject("test-user").claim("academy_id", academy.toString())
@@ -121,8 +121,8 @@ class AnalyticsIntegrationTest {
                 .andExpect(jsonPath("$.calibrated").value(true));
     }
     @Test void metricsThatWereNotMeasuredStayEmpty() throws Exception {
-        var json = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.valueToTree(event());
-        var stats = (com.fasterxml.jackson.databind.node.ObjectNode) json.path("players").get(0);
+        var json = (tools.jackson.databind.node.ObjectNode) mapper.valueToTree(event());
+        var stats = (tools.jackson.databind.node.ObjectNode) json.path("players").get(0);
         List.of("distanceKm", "sprints", "topSpeedKmh", "passes", "shots", "teamPossessionPct").forEach(stats::putNull);
         UUID id = ingest(mapper.treeToValue(json, AnalyticsDtos.Completion.class));
         mvc.perform(get("/api/v1/analytics/reports/{id}", id).with(actor("COACH"))).andExpect(status().isOk())
@@ -233,5 +233,31 @@ class AnalyticsIntegrationTest {
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/analytics/reports/{id}/export", id).param("format", "html").with(actor("COACH")))
                 .andExpect(status().isBadRequest());
+    }
+    @Autowired jakarta.validation.Validator validator;
+    @Autowired com.smartfootball.common.tenant.TenantOperations tenants;
+    private void receive(String json) {
+        new AnalyticsResultListener(mapper, validator, requests, service, transaction, tenants)
+                .receive(new org.springframework.amqp.core.Message(json.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+    @Test void workerEventsBecomeOneReportPerPlayerEvenWhenDeliveredTwice() {
+        UUID job = UUID.randomUUID(), video = UUID.randomUUID(); Instant now = Instant.now();
+        String ids = "\"schemaVersion\":1,\"academyId\":\"%s\",\"jobId\":\"%s\",\"videoId\":\"%s\",\"teamId\":\"%s\"".formatted(academy, job, video, team);
+        String requested = "{" + ids + ",\"eventId\":\"" + job + "\",\"type\":\"analysis.requested\",\"title\":\"Match\",\"category\":\"U15\",\"createdAt\":\"" + now.minusSeconds(60) + "\"}";
+        String completed = "{" + ids + ",\"eventId\":\"" + UUID.randomUUID() + "\",\"type\":\"analysis.completed\",\"completedAt\":\"" + now + "\",\"modelVersion\":\"m1\",\"addedLater\":true,"
+                + "\"players\":[{\"trackingId\":\"track-1\",\"playerId\":\"" + player + "\",\"jerseyNumber\":9,\"playerName\":\"Joueur 9\",\"distanceKm\":0.05,\"sprints\":0,\"topSpeedKmh\":13.7,\"confidence\":0.4,\"heatZones\":[],\"aiSummary\":\"\"}]}";
+        receive(requested); receive(requested); receive(completed); receive(completed);
+        TenantContext.runAs(academy, () -> transaction.executeWithoutResult(ignored -> {
+            assertThat(requests.findById(job).orElseThrow().title).isEqualTo("Match");
+            assertThat(reports.findByPlayerId(player, org.springframework.data.domain.PageRequest.of(0, 5)).getContent()).singleElement()
+                    .satisfies(report -> assertThat(report.topSpeedKmh).isEqualTo(13.7));
+        }));
+    }
+    @Test void malformedWorkerEventsGoToTheDeadLetterQueueInsteadOfBeingRetried() {
+        String tenant = "\"academyId\":\"" + academy + "\"";
+        for (String json : List.of("not json", "{}", "{" + tenant + "}", "{" + tenant + ",\"schemaVersion\":2}",
+                "{" + tenant + ",\"schemaVersion\":1,\"type\":\"unknown\"}", "{" + tenant + ",\"schemaVersion\":1,\"type\":\"analysis.completed\",\"players\":\"x\"}",
+                "{" + tenant + ",\"schemaVersion\":1,\"type\":\"analysis.completed\"}"))
+            assertThatThrownBy(() -> receive(json)).as(json).isInstanceOf(org.springframework.amqp.AmqpRejectAndDontRequeueException.class);
     }
 }

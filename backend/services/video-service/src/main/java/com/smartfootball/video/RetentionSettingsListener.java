@@ -1,6 +1,6 @@
 package com.smartfootball.video;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.smartfootball.common.messaging.DomainEvent;
 import com.smartfootball.common.tenant.*;
 import java.util.UUID;
@@ -45,7 +45,7 @@ class RetentionSettingsListener {
                 tenants.register(event.academyId());
                 policies.update(event.eventId(), event.occurredAt(), event.payload().path("rawVideoRetentionDays").asInt());
             });
-        } catch (IllegalArgumentException | java.io.IOException ex) {
+        } catch (IllegalArgumentException | tools.jackson.core.JacksonException ex) {
             throw new AmqpRejectAndDontRequeueException("Invalid academy retention settings", ex);
         }
     }

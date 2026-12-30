@@ -4,6 +4,7 @@ import com.smartfootball.common.api.NotFoundException;
 import com.smartfootball.common.tenant.TenantContext;
 import org.junit.jupiter.api.*;
 import org.springframework.http.*;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;

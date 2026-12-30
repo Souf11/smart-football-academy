@@ -1,7 +1,7 @@
 package com.smartfootball.identity;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.smartfootball.common.tenant.TenantContext;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -48,14 +48,14 @@ class KeycloakMembershipProvisionerTest {
             TenantContext.runAs(academy, () -> provisioner.assign("subject", "parent@example.test", "PARENT", List.of(), List.of(player)));
 
             JsonNode profile = persistedProfile.get();
-            assertThat(profile.path("username").asText()).isEqualTo("parent");
-            assertThat(profile.path("email").asText()).isEqualTo("parent@example.test");
+            assertThat(profile.path("username").asString("")).isEqualTo("parent");
+            assertThat(profile.path("email").asString("")).isEqualTo("parent@example.test");
             assertThat(profile.path("emailVerified").asBoolean()).isTrue();
-            assertThat(profile.path("firstName").asText()).isEqualTo("Test");
-            assertThat(profile.path("lastName").asText()).isEqualTo("Parent");
-            assertThat(profile.at("/attributes/academy_id/0").asText()).isEqualTo(academy.toString());
-            assertThat(profile.at("/attributes/player_ids/0").asText()).isEqualTo(player.toString());
-            assertThat(profile.at("/attributes/phone_number/0").asText()).isEqualTo("+212600000010");
+            assertThat(profile.path("firstName").asString("")).isEqualTo("Test");
+            assertThat(profile.path("lastName").asString("")).isEqualTo("Parent");
+            assertThat(profile.at("/attributes/academy_id/0").asString("")).isEqualTo(academy.toString());
+            assertThat(profile.at("/attributes/player_ids/0").asString("")).isEqualTo(player.toString());
+            assertThat(profile.at("/attributes/phone_number/0").asString("")).isEqualTo("+212600000010");
         } finally {
             server.stop(0);
         }

@@ -1,6 +1,6 @@
 package com.smartfootball.player;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.smartfootball.common.api.NotFoundException;
 import com.smartfootball.common.security.AccessControl;
 import com.smartfootball.common.tenant.TenantContext;
@@ -52,7 +52,7 @@ class PlayerTeamClient {
             JsonNode response = client.get().uri("/api/v1/teams/{id}", teamId)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + authentication.getToken().getTokenValue())
                     .retrieve().body(JsonNode.class);
-            if (response == null || !teamId.toString().equals(response.path("id").asText()))
+            if (response == null || !teamId.toString().equals(response.path("id").asString("")))
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Academy returned an invalid team response");
         } catch (RestClientResponseException ex) {
             if (ex.getStatusCode().value() == 404) throw new NotFoundException("Team not found in this academy");

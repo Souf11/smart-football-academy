@@ -48,7 +48,7 @@ class EnrollmentEvents {
         if (event.version() != 1 || event.eventId() == null || event.academyId() == null
                 || !(event.type().equals("payment.received") || event.type().equals("payment.failed")))
             throw new IllegalArgumentException("Unsupported payment event");
-        UUID playerId = UUID.fromString(event.payload().path("playerId").asText());
+        UUID playerId = UUID.fromString(event.payload().path("playerId").asString(""));
         TenantContext.runAs(event.academyId(), () -> transactions.executeWithoutResult(status -> {
             if (inbox.existsByEventId(event.eventId())) return;
             players.paymentReceived(playerId, event.type().equals("payment.received"));

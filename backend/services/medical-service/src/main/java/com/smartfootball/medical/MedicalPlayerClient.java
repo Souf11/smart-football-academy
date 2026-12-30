@@ -1,6 +1,6 @@
 package com.smartfootball.medical;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -25,12 +25,12 @@ class MedicalPlayerClient {
     }
     UUID teamOf(UUID playerId) {
         JsonNode player = player(playerId);
-        return player.path("teamId").isTextual() ? UUID.fromString(player.path("teamId").asText()) : null;
+        return player.path("teamId").isString() ? UUID.fromString(player.path("teamId").asString("")) : null;
     }
     boolean hasAccessibleTeam(UUID playerId, com.smartfootball.common.security.AccessControl access) {
         JsonNode player = player(playerId);
         for (JsonNode team : player.path("teamIds"))
-            if (team.isTextual() && access.canAccessTeam(UUID.fromString(team.asText()))) return true;
+            if (team.isString() && access.canAccessTeam(UUID.fromString(team.asString("")))) return true;
         return false;
     }
     private JsonNode player(UUID playerId) {

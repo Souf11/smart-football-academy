@@ -1,12 +1,12 @@
 package com.smartfootball.training;
 
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.databind.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -22,8 +22,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class TrainingApiTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
-    @MockBean JwtDecoder decoder;
-    @MockBean TrainingDirectoryClient directory;
+    @MockitoBean JwtDecoder decoder;
+    @MockitoBean TrainingDirectoryClient directory;
     private final UUID tenant=UUID.randomUUID();
     private final UUID team=UUID.randomUUID();
     private RequestPostProcessor user(String role,UUID academy,UUID teamId) {
@@ -40,7 +40,7 @@ class TrainingApiTest {
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
     }
     @Test void recordsFourStateAttendanceWithOfflineReplayAndConflictDetection() throws Exception {
-        String id=createSession().get("id").asText(); UUID player=UUID.randomUUID(); UUID operation=UUID.randomUUID();
+        String id=createSession().get("id").asString(""); UUID player=UUID.randomUUID(); UUID operation=UUID.randomUUID();
         String endpoint="/api/v1/trainings/"+id+"/attendance/"+player;
         String first=json.writeValueAsString(Map.of("operationId",operation,"expectedVersion",0,"status","PRESENT"));
         mvc.perform(put(endpoint).with(coach()).contentType(MediaType.APPLICATION_JSON).content(first)).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(0));
@@ -54,7 +54,7 @@ class TrainingApiTest {
         mvc.perform(get("/api/v1/trainings/"+id+"/attendance").with(coach())).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
     }
     @Test void enforcesTeamScopeAndReadOnlyAdministration() throws Exception {
-        String id=createSession().get("id").asText();
+        String id=createSession().get("id").asString("");
         mvc.perform(get("/api/v1/trainings/"+id).with(user("COACH",tenant,UUID.randomUUID()))).andExpect(status().isForbidden());
         mvc.perform(post("/api/v1/trainings/"+id+"/status/COMPLETED").with(user("ADMIN",tenant,team))).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/trainings/"+id).with(user("ADMIN",tenant,team))).andExpect(status().isOk());
@@ -73,7 +73,7 @@ class TrainingApiTest {
         String response=mvc.perform(post("/api/v1/matches").with(coach()).contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(Map.of("teamId",team,"competition","League","homeTeam","Academy","awayTeam","Atlas","venue","Pitch A","home",true,"startsAt","2026-11-21T14:00:00Z","endsAt","2026-11-21T15:30:00Z"))))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        String endpoint="/api/v1/matches/"+json.readTree(response).get("id").asText();
+        String endpoint="/api/v1/matches/"+json.readTree(response).get("id").asString("");
         mvc.perform(post(endpoint+"/convocations/publish").with(coach())).andExpect(status().isConflict());
         mvc.perform(put(endpoint+"/convocations").with(coach()).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("playerIds",List.of(player))))).andExpect(status().isOk());
         mvc.perform(post(endpoint+"/convocations/publish").with(coach())).andExpect(status().isOk());
@@ -92,25 +92,25 @@ class TrainingApiTest {
         mvc.perform(post(endpoint+"/cancel").with(coach())).andExpect(status().isConflict());
     }
     @Test void isolatesAcademiesForIdentifierReads() throws Exception {
-        String id=createSession().get("id").asText();
+        String id=createSession().get("id").asString("");
         mvc.perform(get("/api/v1/trainings/"+id).with(user("ADMIN",UUID.randomUUID(),team))).andExpect(status().isNotFound());
     }
     @Test void anonymousRequestsAreRejected() throws Exception { mvc.perform(get("/api/v1/trainings")).andExpect(status().isUnauthorized()); }
     @Test void rejectsNonTeamAttendanceWithoutPersistingPartialRows() throws Exception {
-        String id=createSession().get("id").asText(); UUID player=UUID.randomUUID();
+        String id=createSession().get("id").asString(""); UUID player=UUID.randomUUID();
         org.mockito.Mockito.doThrow(new IllegalArgumentException("Player is not a team member")).when(directory).assertPlayers(team,List.of(player));
         mvc.perform(put("/api/v1/trainings/"+id+"/attendance/"+player).with(coach()).contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(Map.of("operationId",UUID.randomUUID(),"expectedVersion",0,"status","PRESENT")))).andExpect(status().isBadRequest());
         mvc.perform(get("/api/v1/trainings/"+id+"/attendance").with(coach())).andExpect(jsonPath("$.length()").value(0));
     }
     @Test void reschedulesSessionsWithOptimisticConflictDetection() throws Exception {
-        String id=createSession().get("id").asText();
+        String id=createSession().get("id").asString("");
         String updated=json.writeValueAsString(Map.of("teamId",team,"title","New theme","location","Pitch B","startsAt","2026-11-20T16:00:00Z","endsAt","2026-11-20T17:30:00Z"));
         mvc.perform(put("/api/v1/trainings/"+id).param("version","0").with(coach()).contentType(MediaType.APPLICATION_JSON).content(updated)).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
         mvc.perform(put("/api/v1/trainings/"+id).param("version","0").with(coach()).contentType(MediaType.APPLICATION_JSON).content(updated)).andExpect(status().isConflict());
     }
     @Test void exportsRealPdfAndXlsxAttendanceWithoutPrivateNotes() throws Exception {
-        String id=createSession().get("id").asText(); UUID player=UUID.randomUUID();
+        String id=createSession().get("id").asString(""); UUID player=UUID.randomUUID();
         mvc.perform(put("/api/v1/trainings/"+id+"/attendance/"+player).with(coach()).contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(Map.of("operationId",UUID.randomUUID(),"expectedVersion",0,"status","LATE","note","Confidential medical details must stay private"))))
                 .andExpect(status().isOk());
@@ -133,7 +133,7 @@ class TrainingApiTest {
         }
     }
     @Test void exportsRequireStaffReadScopeAndValidFormat() throws Exception {
-        String id=createSession().get("id").asText(); String path="/api/v1/trainings/"+id+"/attendance/export";
+        String id=createSession().get("id").asString(""); String path="/api/v1/trainings/"+id+"/attendance/export";
         mvc.perform(get(path).with(user("COACH",tenant,UUID.randomUUID()))).andExpect(status().isForbidden());
         mvc.perform(get(path).with(user("PARENT",tenant,team))).andExpect(status().isForbidden());
         mvc.perform(get(path).with(user("ADMIN",UUID.randomUUID(),team))).andExpect(status().isNotFound());
@@ -141,9 +141,9 @@ class TrainingApiTest {
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
     }
     @Test void summaryAggregatesRealMarksAndExcludesUnmarkedAndCancelledSessions() throws Exception {
-        String complete=createSession().get("id").asText();
+        String complete=createSession().get("id").asString("");
         createSession("2026-11-21T15:00:00Z","2026-11-21T16:30:00Z");
-        String cancelled=createSession("2026-11-22T15:00:00Z","2026-11-22T16:30:00Z").get("id").asText();
+        String cancelled=createSession("2026-11-22T15:00:00Z","2026-11-22T16:30:00Z").get("id").asString("");
         for(String mark:List.of("PRESENT","ABSENT","LATE","INJURED")) {
             mvc.perform(put("/api/v1/trainings/"+complete+"/attendance/"+UUID.randomUUID()).with(coach()).contentType(MediaType.APPLICATION_JSON)
                     .content(json.writeValueAsString(Map.of("operationId",UUID.randomUUID(),"expectedVersion",0,"status",mark)))).andExpect(status().isOk());
@@ -162,10 +162,10 @@ class TrainingApiTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.markedAttendanceCount").value(0)).andExpect(jsonPath("$.attendanceRatePct").doesNotExist());
     }
     @Test void libraryExerciseCannotBeRemovedThroughASession() throws Exception {
-        String session=createSession().get("id").asText();
+        String session=createSession().get("id").asString("");
         String exercise=json.readTree(mvc.perform(post("/api/v1/exercises").with(coach()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"title\":\"Rondo\",\"instructions\":\"Keep the ball\",\"durationMinutes\":10,\"sequence\":0}"))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asString("");
         mvc.perform(delete("/api/v1/trainings/"+session+"/drills/"+exercise).with(coach())).andExpect(status().isNotFound());
     }
     @Test void simultaneousRequestsCannotDoubleBookATeam() throws Exception {

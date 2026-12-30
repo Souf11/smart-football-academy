@@ -1,14 +1,14 @@
 package com.smartfootball.player;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.smartfootball.common.messaging.DomainEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -27,8 +27,8 @@ class PlayerApiTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
     @Autowired EnrollmentEvents enrollment;
-    @MockBean JwtDecoder decoder;
-    @MockBean PlayerTeamClient teamDirectory;
+    @MockitoBean JwtDecoder decoder;
+    @MockitoBean PlayerTeamClient teamDirectory;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     UUID academy;
     UUID team;
@@ -56,7 +56,7 @@ class PlayerApiTest {
                 .andExpect(status().isCreated());
     }
     @Test void restrictsCoachReadsToAssignedTeamsAndHidesDocuments() throws Exception {
-        UUID player = UUID.fromString(create().path("id").asText());
+        UUID player = UUID.fromString(create().path("id").asString(""));
         mvc.perform(get("/api/v1/players/" + player).with(as("COACH"))).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/players/" + player).with(as("COACH", List.of(team), List.of()))).andExpect(status().isOk());
         mvc.perform(get("/api/v1/players").with(as("COACH", List.of(team), List.of()))).andExpect(status().isForbidden());
@@ -65,7 +65,7 @@ class PlayerApiTest {
         mvc.perform(get("/api/v1/players/teams/" + team + "/roster-ids").with(as("COACH", List.of(team), List.of()))).andExpect(status().isOk()).andExpect(jsonPath("$[0]").value(player.toString()));
     }
     @Test void enforcesParentsAndRevocableConsentBeforeVideoProcessing() throws Exception {
-        UUID player = UUID.fromString(create().path("id").asText()); guardian(player);
+        UUID player = UUID.fromString(create().path("id").asString("")); guardian(player);
         mvc.perform(get("/api/v1/players/teams/" + team + "/video-consent").with(as("ADMIN"))).andExpect(status().isOk()).andExpect(jsonPath("$.allowed").value(false));
         consent(player, "VIDEO_CAPTURE", true); consent(player, "AI_ANALYSIS", true);
         mvc.perform(get("/api/v1/players/teams/" + team + "/video-consent").with(as("ADMIN"))).andExpect(status().isOk()).andExpect(jsonPath("$.allowed").value(true));
@@ -74,7 +74,7 @@ class PlayerApiTest {
         mvc.perform(post("/api/v1/players/" + player + "/consents").with(as("ADMIN")).contentType(MediaType.APPLICATION_JSON).content("{\"purpose\":\"ACCOUNT\",\"granted\":true,\"policyVersion\":\"1\"}")).andExpect(status().isForbidden());
     }
     @Test void activatesOnlyAfterApprovalPaymentAndParentalConsentAndDeduplicatesEvents() throws Exception {
-        UUID player = UUID.fromString(create().path("id").asText()); guardian(player);
+        UUID player = UUID.fromString(create().path("id").asString("")); guardian(player);
         mvc.perform(post("/api/v1/players/" + player + "/approve").with(as("ADMIN"))).andExpect(status().isOk()).andExpect(jsonPath("$.enrollmentStatus").value("PENDING"));
         DomainEvent event = new DomainEvent(UUID.randomUUID(), 1, "payment.received", academy, Instant.now(), mapper.valueToTree(Map.of("playerId", player)));
         enrollment.receive(event); enrollment.receive(event);
@@ -88,12 +88,12 @@ class PlayerApiTest {
         JsonNode preregistration = mapper.readTree(mvc.perform(post("/api/v1/player-preregistrations").with(as("PARENT")).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"player\":" + playerBody() + ",\"guardianName\":\"Parent\",\"relationship\":\"PARENT\",\"phone\":\"+212612345678\"}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.teamId").isEmpty()).andReturn().getResponse().getContentAsString());
-        mvc.perform(get("/api/v1/players/" + preregistration.path("id").asText()).with(as("PARENT"))).andExpect(status().isOk());
-        mvc.perform(get("/api/v1/players/" + preregistration.path("id").asText()).with(as("PLAYER"))).andExpect(status().isForbidden());
-        UUID unrelated = UUID.fromString(create().path("id").asText());
+        mvc.perform(get("/api/v1/players/" + preregistration.path("id").asString("")).with(as("PARENT"))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/players/" + preregistration.path("id").asString("")).with(as("PLAYER"))).andExpect(status().isForbidden());
+        UUID unrelated = UUID.fromString(create().path("id").asString(""));
         mvc.perform(get("/api/v1/players/mine").with(as("PARENT"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
-                .andExpect(jsonPath("$.content[0].id").value(preregistration.path("id").asText()));
+                .andExpect(jsonPath("$.content[0].id").value(preregistration.path("id").asString("")));
         mvc.perform(get("/api/v1/players/mine").with(as("PLAYER"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(0));
         var claimedPlayer = jwt().jwt(j -> j.subject("test-PLAYER").claim("academy_id", academy.toString())
@@ -108,22 +108,22 @@ class PlayerApiTest {
                 .andExpect(jsonPath("$.totalElements").value(0));
     }
     @Test void recordsProgressionAndValidatesEvaluationAgainstConfiguredRubric() throws Exception {
-        UUID player = UUID.fromString(create().path("id").asText());
+        UUID player = UUID.fromString(create().path("id").asString(""));
         mvc.perform(post("/api/v1/players/" + player + "/measurements").with(as("COACH", List.of(team), List.of())).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"measuredOn\":\"2026-01-01\",\"heightCm\":165.50,\"weightKg\":55.20,\"sprint30mSeconds\":4.80}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.heightCm").value(165.5));
         String criterion = mapper.readTree(mvc.perform(post("/api/v1/evaluation-criteria").with(as("TECHNICAL_DIRECTOR")).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"Passing\",\"domain\":\"TECHNICAL\",\"maximumScore\":5,\"active\":true}"))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).path("id").asText();
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).path("id").asString("");
         String body = "{\"criterionId\":\"" + criterion + "\",\"evaluatedOn\":\"2026-01-01\",\"score\":%s}";
         mvc.perform(post("/api/v1/players/" + player + "/evaluations").with(as("COACH", List.of(team), List.of())).contentType(MediaType.APPLICATION_JSON).content(body.formatted(6))).andExpect(status().isBadRequest());
         String evaluation = mapper.readTree(mvc.perform(post("/api/v1/players/" + player + "/evaluations").with(as("COACH", List.of(team), List.of())).contentType(MediaType.APPLICATION_JSON).content(body.formatted(4)))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).path("id").asText();
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).path("id").asString("");
         mvc.perform(post("/api/v1/players/" + player + "/evaluations/" + evaluation + "/validate").with(as("TECHNICAL_DIRECTOR"))).andExpect(status().isOk()).andExpect(jsonPath("$.validatedBy").value("test-TECHNICAL_DIRECTOR"));
         mvc.perform(get("/api/v1/players/" + player + "/measurements").with(as("PLAYER", List.of(), List.of(player)))).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
     }
     @Test void detectsStaleWritesAndPreventsCrossTenantIdentifierAccess() throws Exception {
-        JsonNode player = create(); String url = "/api/v1/players/" + player.path("id").asText();
+        JsonNode player = create(); String url = "/api/v1/players/" + player.path("id").asString("");
         String update = playerBody().replace("\"firstName\":\"Youssef\"", "\"firstName\":\"Ali\"").replace("}", ",\"version\":0}");
         mvc.perform(put(url).with(as("ADMIN")).contentType(MediaType.APPLICATION_JSON).content(update)).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
         mvc.perform(put(url).with(as("ADMIN")).contentType(MediaType.APPLICATION_JSON).content(update)).andExpect(status().isConflict());
@@ -131,8 +131,16 @@ class PlayerApiTest {
         mvc.perform(get(url).with(as("ADMIN"))).andExpect(status().isNotFound());
         mvc.perform(get("/api/v1/players").with(as("ADMIN"))).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
     }
+    @Test void keepsTheErrorBodyContractAndRejectsUnknownSortFields() throws Exception {
+        String missing = "/api/v1/players/" + UUID.randomUUID();
+        mvc.perform(get(missing).with(as("ADMIN"))).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.type").value("about:blank")).andExpect(jsonPath("$.instance").value(missing))
+                .andExpect(jsonPath("$.status").value(404)).andExpect(jsonPath("$.detail").isNotEmpty());
+        mvc.perform(get("/api/v1/players?sort=nope,asc").with(as("ADMIN"))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.instance").value("/api/v1/players"));
+    }
     @Test void supportsSecondaryTeamsAndRevokesCoachAccessWhenMembershipIsRemoved() throws Exception {
-        UUID player = UUID.fromString(create().path("id").asText()); UUID secondary = UUID.randomUUID();
+        UUID player = UUID.fromString(create().path("id").asString("")); UUID secondary = UUID.randomUUID();
         String membership = "/api/v1/players/" + player + "/teams/" + secondary;
         mvc.perform(put(membership).with(as("COACH", List.of(secondary), List.of()))).andExpect(status().isForbidden());
         mvc.perform(put(membership).with(as("TECHNICAL_DIRECTOR"))).andExpect(status().isOk())
@@ -157,8 +165,8 @@ class PlayerApiTest {
         String assignmentPayload = jdbc.queryForObject("select payload from domain_outbox where academy_id = ? and event_type = 'team.assigned' and payload like ?",
                 String.class, academy, "%" + secondary + "%");
         JsonNode assignment = mapper.readTree(assignmentPayload);
-        assertThat(assignment.path("playerId").asText()).isEqualTo(player.toString());
-        assertThat(assignment.path("teamId").asText()).isEqualTo(secondary.toString());
+        assertThat(assignment.path("playerId").asString("")).isEqualTo(player.toString());
+        assertThat(assignment.path("teamId").asString("")).isEqualTo(secondary.toString());
         assertThat(assignment.path("parentSubjectIds").isArray()).isTrue();
         mvc.perform(delete(membership).with(as("ADMIN"))).andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/players/" + player).with(as("COACH", List.of(secondary), List.of()))).andExpect(status().isForbidden());
@@ -172,7 +180,7 @@ class PlayerApiTest {
         mvc.perform(get("/api/v1/players/" + player).with(as("COACH", List.of(team), List.of()))).andExpect(status().isOk());
     }
     @Test void rejectsUnverifiedTeamsAndIsolatesAdditionalMembershipsByAcademy() throws Exception {
-        UUID player = UUID.fromString(create().path("id").asText()); UUID unknown = UUID.randomUUID();
+        UUID player = UUID.fromString(create().path("id").asString("")); UUID unknown = UUID.randomUUID();
         org.mockito.Mockito.doThrow(new com.smartfootball.common.api.NotFoundException("Team not found in this academy")).when(teamDirectory).requireTeam(unknown);
         mvc.perform(put("/api/v1/players/" + player + "/teams/" + unknown).with(as("ADMIN"))).andExpect(status().isNotFound());
         UUID secondary = UUID.randomUUID();

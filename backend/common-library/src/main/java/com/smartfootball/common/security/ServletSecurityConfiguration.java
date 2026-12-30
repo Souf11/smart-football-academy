@@ -16,7 +16,7 @@ import org.springframework.security.web.SecurityFilterChain;
 public class ServletSecurityConfiguration {
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, TenantOperations tenants,
-            @Value("${sfa.security.require-staff-mfa:true}") boolean staffMfa) throws Exception {
+            @Value("${sfa.security.require-staff-mfa:true}") boolean staffMfa) {
         var converter = new JwtAuthenticationConverter(); converter.setJwtGrantedAuthoritiesConverter(new KeycloakRolesConverter());
         return http.csrf(csrf -> csrf.disable()).sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth.requestMatchers("/actuator/health", "/actuator/health/**", "/api/v1/auth/config").permitAll()

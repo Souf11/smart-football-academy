@@ -8,7 +8,7 @@ Smart Football Academy is a university-grade football academy management platfor
 ```
 smart-football-academy/
 ├── .github/workflows/          # CI/CD Workflows (GitHub Actions & GHCR)
-├── backend/                    # Java 21 / Spring Boot 3.x Microservices
+├── backend/                    # Java 21 / Spring Boot 4.x Microservices
 │   ├── common-library/         # Shared DTOs, Security & Messaging Schemas
 │   └── services/               # 7 Decoupled Microservices
 │       ├── api-gateway/        # Spring Cloud Gateway & Keycloak OAuth2
@@ -33,7 +33,7 @@ smart-football-academy/
 
 ## 3. Technology Matrix
 
-* **Backend**: Java 21, Spring Boot 3.3.x, Spring Cloud Gateway, Flyway, Micrometer.
+* **Backend**: Java 21, Spring Boot 4.2.x, Spring Cloud Gateway, Flyway, Micrometer.
 * **Security**: Keycloak 24 (OIDC/OAuth2, JWT claims validation).
 * **AI & Computer Vision**: Python 3.11, FastAPI, PyTorch, YOLO (Object Detection & Pose Estimation).
 * **Data Storage**: PostgreSQL 16 (Relational DBs per service), Redis 7 (Caching & Sessions).

@@ -1,6 +1,6 @@
 package com.smartfootball.analytics;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.*;
@@ -31,8 +31,8 @@ class ReportConsentClient {
             if (history == null || !history.path("content").isArray()) return false;
             Map<String, Boolean> latest = new HashMap<>();
             for (JsonNode consent : history.path("content")) {
-                if (consent.path("playerId").asText().equals(playerId.toString()))
-                    latest.putIfAbsent(consent.path("purpose").asText(), consent.path("granted").asBoolean(false));
+                if (consent.path("playerId").asString("").equals(playerId.toString()))
+                    latest.putIfAbsent(consent.path("purpose").asString(""), consent.path("granted").asBoolean(false));
             }
             return Boolean.TRUE.equals(latest.get("VIDEO_CAPTURE")) && Boolean.TRUE.equals(latest.get("AI_ANALYSIS"));
         } catch (Exception ex) { return false; }
@@ -43,7 +43,7 @@ class ReportConsentClient {
         try {
             JsonNode player = client.get().uri("/api/v1/players/{id}", playerId)
                     .headers(h -> h.setBearerAuth(jwt.getToken().getTokenValue())).retrieve().body(JsonNode.class);
-            if (player == null || !player.path("teamId").asText().equals(teamId.toString()))
+            if (player == null || !player.path("teamId").asString("").equals(teamId.toString()))
                 throw new ResponseStatusException(BAD_REQUEST, "The identified player does not belong to this team");
         } catch (ResponseStatusException ex) { throw ex; }
         catch (Exception ex) { throw new ResponseStatusException(SERVICE_UNAVAILABLE, "Unable to verify identified player membership", ex); }

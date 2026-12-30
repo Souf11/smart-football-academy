@@ -1,6 +1,6 @@
 package com.smartfootball.payment;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.smartfootball.common.api.ConflictException;
 import com.smartfootball.common.api.NotFoundException;
 import com.smartfootball.common.messaging.EventPublisher;
@@ -49,23 +49,23 @@ class CardPaymentService {
         return view(attempt);
     }
     @Transactional void webhook(JsonNode body) {
-        String eventId = body.path("id").asText(); String type = body.path("event_name").asText();
+        String eventId = body.path("id").asString(""); String type = body.path("event_name").asString("");
         if (eventId.isBlank() || eventId.length() > 255 || !body.has("sandbox") || body.path("sandbox").asBoolean() != provider.sandbox())
             throw new IllegalArgumentException("Invalid webhook envelope or provider environment");
         if (!(type.equals("transaction.paid") || type.equals("transaction.failed"))) return;
         if (webhooks.existsByProviderEventId(eventId)) return;
         JsonNode payload = body.path("payload");
-        if (!TenantContext.requireAcademyId().toString().equals(payload.path("metadata").path("academy_id").asText()))
+        if (!TenantContext.requireAcademyId().toString().equals(payload.path("metadata").path("academy_id").asString("")))
             throw new AccessDeniedException("Payment notification belongs to another academy");
-        UUID transactionId = UUID.fromString(payload.path("transaction").path("id").asText());
+        UUID transactionId = UUID.fromString(payload.path("transaction").path("id").asString(""));
         CardAttempt attempt = attempts.findByProviderTransactionId(transactionId).orElseThrow(() -> new NotFoundException("Checkout not found"));
         Payment payment = payments.findForUpdate(attempt.getPaymentId()).orElseThrow(() -> new NotFoundException("Payment not found"));
         JsonNode verified = provider.transaction(transactionId);
-        if (!transactionId.toString().equals(verified.path("id").asText()) || !payment.getId().toString().equals(verified.path("order_id").asText())
-                || !verified.path("is_live_mode").asBoolean() || !"MAD".equals(verified.path("amount").path("currency").asText())
-                || payment.getAmount().compareTo(new BigDecimal(verified.path("amount").path("amount").asText())) != 0)
+        if (!transactionId.toString().equals(verified.path("id").asString("")) || !payment.getId().toString().equals(verified.path("order_id").asString(""))
+                || !verified.path("is_live_mode").asBoolean() || !"MAD".equals(verified.path("amount").path("currency").asString(""))
+                || payment.getAmount().compareTo(new BigDecimal(verified.path("amount").path("amount").asString(""))) != 0)
             throw new AccessDeniedException("Verified payment identity, currency, or amount does not match the invoice");
-        String providerStatus = verified.path("status").asText();
+        String providerStatus = verified.path("status").asString("");
         if (type.equals("transaction.paid")) {
             if (!providerStatus.equals("paid")) throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider has not confirmed this payment");
             if (payment.getStatus().equals("PAID") && transactionId.toString().equals(payment.getSettlementReference())) {

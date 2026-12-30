@@ -41,7 +41,7 @@ class DomainNotificationListener {
         String title; String body;
         switch(event.type()) {
             case "attendance.recorded" -> {
-                String status=event.payload().path("status").asText();
+                String status=event.payload().path("status").asString("");
                 if(!Set.of("ABSENT","LATE").contains(status)) return;
                 if(playerId==null) throw new AmqpRejectAndDontRequeueException("Attendance reminder requires playerId");
                 title="Suivi de presence"; body=status.equals("ABSENT") ? "Une absence a ete enregistree. Consultez le planning ou contactez le coach." : "Un retard a ete enregistre. Consultez le suivi des presences.";
@@ -55,17 +55,17 @@ class DomainNotificationListener {
             default -> { return; }
         }
         if(teamId==null && playerId==null) throw new AmqpRejectAndDontRequeueException("Reminder requires teamId or playerId");
-        String email=event.payload().path("recipientEmail").asText(null);
+        String email=event.payload().path("recipientEmail").asString(null);
         if(email!=null) {
             try { new jakarta.mail.internet.InternetAddress(email,true).validate(); }
             catch(jakarta.mail.internet.AddressException e) { throw new AmqpRejectAndDontRequeueException("Invalid recipientEmail"); }
         }
-        String recipientSubject=event.payload().path("recipientSubject").asText(null);
+        String recipientSubject=event.payload().path("recipientSubject").asString(null);
         tenants.register(event.academyId());
         TenantContext.runAs(event.academyId(),()->notifications.reminder(event.eventId(),teamId,playerId,title,body,recipientSubject,email));
     }
     private static UUID uuid(DomainEvent event,String key) {
-        String value=event.payload().path(key).asText(null); if(value==null) return null;
+        String value=event.payload().path(key).asString(null); if(value==null) return null;
         try { return UUID.fromString(value); } catch(IllegalArgumentException e) { throw new AmqpRejectAndDontRequeueException("Invalid "+key); }
     }
 }

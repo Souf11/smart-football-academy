@@ -1,6 +1,6 @@
 package com.smartfootball.common.messaging;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.smartfootball.common.tenant.TenantContext;
 import com.smartfootball.common.tenant.TenantOperations;
 import java.sql.Timestamp;
@@ -15,7 +15,7 @@ import org.springframework.amqp.core.ReturnedMessage;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -44,7 +44,7 @@ class OutboxDispatcherTest {
             TenantContext.runAs(academy, () -> work.accept(academy));
             return null;
         }).when(tenants).forEachTenant(any());
-        dispatcher = new OutboxDispatcher(tenants, outbox, rabbit, new ObjectMapper().findAndRegisterModules(), transactions, true);
+        dispatcher = new OutboxDispatcher(tenants, outbox, rabbit, new ObjectMapper(), transactions, true);
     }
 
     @Test void routedEventIsPublishedOnce() {
