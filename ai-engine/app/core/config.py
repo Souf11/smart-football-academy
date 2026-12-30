@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     redis_port: int = 6379
     redis_db: int = 0
     job_dedup_ttl_seconds: int = 604800  # 7 days
+    max_job_attempts: int = 3
 
     # Pipeline tuning
     yolo_weights_path: str = ""
