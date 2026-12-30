@@ -12,6 +12,8 @@ interface AnalysisJobRepository extends JpaRepository<AnalysisJob, UUID> {
     Page<AnalysisJob> findByVideoId(UUID videoId, Pageable pageable);
     List<AnalysisJob> findByStatusAndNextAttemptAtLessThanEqualOrderByCreatedAtAsc(
             AnalysisJob.Status status, Instant now, Pageable pageable);
+    List<AnalysisJob> findByStatusAndDispatchedAtBeforeOrderByDispatchedAtAsc(
+            AnalysisJob.Status status, Instant cutoff, Pageable pageable);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select j from AnalysisJob j where j.id = :id")
     Optional<AnalysisJob> lockById(@Param("id") UUID id);

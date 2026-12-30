@@ -95,8 +95,9 @@ class VideoResultListener {
                     || !job.teamId.equals(UUID.fromString(event.path("teamId").asText()))) {
                 throw new IllegalArgumentException("Result does not match requested video/team");
             }
-            if (job.status == AnalysisJob.Status.SUCCEEDED || job.status == AnalysisJob.Status.FAILED) return;
             String type = event.path("type").asText();
+            boolean lateSuccess = AnalysisTimeout.TIMED_OUT.equals(job.lastError) && type.equals("analysis.completed");
+            if (job.status == AnalysisJob.Status.SUCCEEDED || (job.status == AnalysisJob.Status.FAILED && !lateSuccess)) return;
             if (!type.equals("analysis.completed") && !type.equals("analysis.failed")) throw new IllegalArgumentException("Invalid result type");
             job.status = type.equals("analysis.completed") ? AnalysisJob.Status.SUCCEEDED : AnalysisJob.Status.FAILED;
             job.completedAt = Instant.now();
