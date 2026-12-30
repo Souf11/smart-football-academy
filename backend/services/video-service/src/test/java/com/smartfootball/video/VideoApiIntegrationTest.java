@@ -3,6 +3,7 @@ package com.smartfootball.video;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.time.Duration;
 import java.time.Instant;
 import com.smartfootball.common.tenant.TenantContext;
 import com.smartfootball.common.tenant.TenantOperations;
@@ -42,6 +43,7 @@ class VideoApiIntegrationTest {
     @MockBean JwtDecoder decoder;
     @Autowired RetentionPolicyService policy;
     @Autowired VideoRepository videos;
+    @Autowired AnalysisJobRepository jobs;
     @Autowired TransactionTemplate transaction;
     @Autowired EventPublisher events;
     @Autowired JdbcTemplate jdbc;
@@ -173,5 +175,53 @@ class VideoApiIntegrationTest {
             assertThat(videos.findById(blocked).orElseThrow().state).isEqualTo(VideoAsset.State.READY);
             assertThat(videos.findById(expired).orElseThrow().state).isEqualTo(VideoAsset.State.DELETED);
         });
+    }
+    @Test void unansweredAnalysisTimesOutAndCanBeRequestedAgain() throws Exception {
+        UUID stale = upload(), recent = upload();
+        dispatched(stale, Duration.ofMinutes(121)); dispatched(recent, Duration.ofMinutes(119));
+        new AnalysisTimeout(jobs, onlyThisAcademy(), transaction, Duration.ofHours(2)).expire();
+        TenantContext.runAs(academy, () -> {
+            assertThat(onlyJob(stale).status).isEqualTo(AnalysisJob.Status.FAILED);
+            assertThat(onlyJob(stale).completedAt).isNotNull();
+            assertThat(onlyJob(recent).status).isEqualTo(AnalysisJob.Status.DISPATCHED);
+        });
+        mvc.perform(post("/api/v1/videos/{id}/analysis", recent).with(coach(academy, team))).andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/videos/{id}/analysis", stale).with(coach(academy, team))).andExpect(status().is2xxSuccessful());
+    }
+    @Test void lateResultStillCompletesATimedOutAnalysis() throws Exception {
+        UUID video = upload();
+        dispatched(video, Duration.ofHours(3));
+        new AnalysisTimeout(jobs, onlyThisAcademy(), transaction, Duration.ofHours(2)).expire();
+        var listener = new VideoResultListener(jobs, mapper, transaction);
+        listener.receive(result(video, "analysis.failed"));
+        TenantContext.runAs(academy, () -> assertThat(onlyJob(video).status).isEqualTo(AnalysisJob.Status.FAILED));
+        listener.receive(result(video, "analysis.completed"));
+        TenantContext.runAs(academy, () -> assertThat(onlyJob(video).status).isEqualTo(AnalysisJob.Status.SUCCEEDED));
+    }
+    @Test void failureReportedByTheWorkerIsFinal() throws Exception {
+        UUID video = upload();
+        dispatched(video, Duration.ofMinutes(1));
+        var listener = new VideoResultListener(jobs, mapper, transaction);
+        listener.receive(result(video, "analysis.failed"));
+        listener.receive(result(video, "analysis.completed"));
+        TenantContext.runAs(academy, () -> assertThat(onlyJob(video).status).isEqualTo(AnalysisJob.Status.FAILED));
+    }
+    private void dispatched(UUID video, Duration ago) {
+        jdbc.update("update analysis_job set status = 'DISPATCHED', dispatched_at = ? where video_id = ?", java.sql.Timestamp.from(Instant.now().minus(ago)), video);
+    }
+    private AnalysisJob onlyJob(UUID video) { return jobs.findByVideoId(video, org.springframework.data.domain.Pageable.unpaged()).getContent().get(0); }
+    private org.springframework.amqp.core.Message result(UUID video, String type) throws Exception {
+        UUID job = TenantContext.withTenant(academy, () -> onlyJob(video).getId());
+        return new org.springframework.amqp.core.Message(mapper.writeValueAsBytes(java.util.Map.of("schemaVersion", 1, "type", type,
+                "academyId", academy, "jobId", job, "videoId", video, "teamId", team)));
+    }
+    private TenantOperations onlyThisAcademy() {
+        TenantOperations tenants = mock(TenantOperations.class);
+        doAnswer(call -> {
+            java.util.function.Consumer<UUID> callback = call.getArgument(0);
+            TenantContext.runAs(academy, () -> callback.accept(academy));
+            return null;
+        }).when(tenants).forEachTenant(any());
+        return tenants;
     }
 }
