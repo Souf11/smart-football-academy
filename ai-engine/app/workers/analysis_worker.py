@@ -7,6 +7,8 @@ import logging
 import tempfile
 import threading
 import time
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -30,7 +32,9 @@ class AnalysisWorker:
         self._storage = VideoStorageClient(settings)
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
-        self._local_seen: set[str] = set()
+        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sfa-ai-analysis")
+        self._local_done: set[str] = set()
+        self._local_attempts: Counter[str] = Counter()
         self._redis = redis.Redis(
             host=settings.redis_host,
             port=settings.redis_port,
@@ -58,16 +62,35 @@ class AnalysisWorker:
             self._thread.join(timeout=5)
 
     def _is_duplicate_job(self, job_id: str) -> bool:
-        key = f"sfa:ai:job:{job_id}"
+        """Return whether a result for this job was already published."""
         try:
-            acquired = self._redis.set(key, "1", nx=True, ex=self._settings.job_dedup_ttl_seconds)
-            return not bool(acquired)
-        except Exception as exc:
-            logger.warning("Redis deduplication unavailable (%s); using in-memory set", exc)
-            if job_id in self._local_seen:
-                return True
-            self._local_seen.add(job_id)
-            return False
+            return bool(self._redis.exists(f"sfa:ai:job:{job_id}:done"))
+        except redis.RedisError as exc:
+            logger.warning("Redis deduplication unavailable (%s); using in-memory state", exc)
+            return job_id in self._local_done
+
+    def _record_attempt(self, job_id: str) -> int:
+        """Count attempts so a job that crashes the worker is not redelivered forever."""
+        self._local_attempts[job_id] += 1
+        key = f"sfa:ai:job:{job_id}:attempts"
+        try:
+            attempts = int(self._redis.incr(key))
+            self._redis.expire(key, self._settings.job_dedup_ttl_seconds)
+            return attempts
+        except redis.RedisError as exc:
+            logger.warning("Redis attempt counter unavailable (%s); using in-memory state", exc)
+            return self._local_attempts[job_id]
+
+    def _mark_done(self, job_id: str) -> None:
+        """Remember a published result; until then a redelivered job is processed again."""
+        self._local_attempts.pop(job_id, None)
+        self._local_done.add(job_id)
+        try:
+            self._redis.set(
+                f"sfa:ai:job:{job_id}:done", "1", ex=self._settings.job_dedup_ttl_seconds
+            )
+        except redis.RedisError as exc:
+            logger.warning("Could not record finished job in Redis: %s", exc)
 
     def _publish_event(
         self,
@@ -97,6 +120,8 @@ class AnalysisWorker:
             return ("duplicate", {})
 
         try:
+            if self._record_attempt(str(request.jobId)) > self._settings.max_job_attempts:
+                raise RuntimeError("Analysis was interrupted too many times")
             with tempfile.TemporaryDirectory(prefix="sfa-video-") as tmp_dir:
                 local_file = Path(tmp_dir) / f"{request.videoId}.mp4"
                 self._storage.download_to_file(request.objectKey, local_file)
@@ -137,9 +162,14 @@ class AnalysisWorker:
 
     def _on_message(self, channel, method, _properties, body: bytes) -> None:
         try:
-            routing_key, payload = self.process_message(body)
+            # Analyse in another thread so this one keeps answering RabbitMQ heartbeats.
+            analysis = self._executor.submit(self.process_message, body)
+            while not analysis.done():
+                channel.connection.process_data_events(time_limit=0.5)
+            routing_key, payload = analysis.result()
             if routing_key != "duplicate":
                 self._publish_event(channel, routing_key, payload)
+                self._mark_done(payload["jobId"])
             channel.basic_ack(delivery_tag=method.delivery_tag)
         except Exception as exc:
             logger.error("Rejecting invalid message to DLQ: %s", exc)
