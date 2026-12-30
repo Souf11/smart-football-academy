@@ -14,8 +14,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
+# CPU builds of PyTorch avoid several GB of unused GPU libraries.
+# For a GPU image: --build-arg TORCH_INDEX_URL=https://pypi.org/simple
+ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
+
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir "torch>=2.2.0" "torchvision>=0.17.0" --index-url ${TORCH_INDEX_URL} && \
     pip install --no-cache-dir -r requirements.txt
 
 COPY . .
