@@ -31,3 +31,9 @@ jobs:
         run: |
           cd mobile
           call npm run build --if-present
+
+      - name: Run unit tests
+        shell: cmd
+        run: |
+          cd mobile
+          call npm test

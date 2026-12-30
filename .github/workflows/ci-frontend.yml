@@ -37,3 +37,9 @@ jobs:
         run: |
           cd frontend
           call npm run build --if-present
+
+      - name: Run unit tests
+        shell: cmd
+        run: |
+          cd frontend
+          call npm test
