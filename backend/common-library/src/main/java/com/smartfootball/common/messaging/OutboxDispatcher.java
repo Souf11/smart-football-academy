@@ -1,6 +1,6 @@
 package com.smartfootball.common.messaging;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.smartfootball.common.tenant.TenantOperations;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,7 +41,7 @@ public class OutboxDispatcher {
                     var correlation = new CorrelationData(event.getId().toString());
                     rabbit.convertAndSend(MessagingConfiguration.DOMAIN_EXCHANGE, event.eventType, envelope, correlation);
                     var confirm = correlation.getFuture().get(5, TimeUnit.SECONDS);
-                    if (!confirm.isAck()) throw new IllegalStateException("Broker did not confirm the event.");
+                    if (!confirm.ack()) throw new IllegalStateException("Broker did not confirm the event.");
                     if (correlation.getReturned() != null) {
                         // Many event types have no subscriber; retrying them forever would starve deliverable events.
                         if (event.attempts + 1 < MAX_UNROUTED_ATTEMPTS) throw new IllegalStateException("Broker did not route the event.");

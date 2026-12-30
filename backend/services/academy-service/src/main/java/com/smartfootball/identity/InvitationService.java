@@ -1,7 +1,7 @@
 package com.smartfootball.identity;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.smartfootball.common.api.*;
 import com.smartfootball.common.messaging.EventPublisher;
 import com.smartfootball.common.security.AccessControl;
@@ -59,7 +59,7 @@ class InvitationService {
             List<UUID> teams = mapper.readValue(invitation.teamIds, new TypeReference<>() {});
             List<UUID> players = mapper.readValue(invitation.playerIds, new TypeReference<>() {});
             provisioner.assign(account.getSubject(), invitation.email, invitation.role, teams, players);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalStateException("Invalid stored invitation.", e); }
+        } catch (tools.jackson.core.JacksonException e) { throw new IllegalStateException("Invalid stored invitation.", e); }
         invitation.acceptedBy = account.getSubject(); invitation.acceptedAt = Instant.now();
         events.publish("membership.accepted", Map.of("subject", account.getSubject(), "role", invitation.role, "invitationId", invitation.getId()));
         return view(invitation);

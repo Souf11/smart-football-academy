@@ -39,7 +39,7 @@ public class VideoService {
     public VideoDtos.VideoView upload(VideoDtos.UploadMetadata metadata, MultipartFile file) {
         consent.requireConsent(metadata.teamId());
         if (file.isEmpty() || file.getSize() > maxBytes) {
-            throw new ResponseStatusException(PAYLOAD_TOO_LARGE, "Video must be nonempty and within the upload size limit");
+            throw new ResponseStatusException(CONTENT_TOO_LARGE, "Video must be nonempty and within the upload size limit");
         }
         String type = file.getContentType();
         if (!Set.of("video/mp4", "video/webm", "video/quicktime").contains(type == null ? "" : type)) {
@@ -66,30 +66,27 @@ public class VideoService {
     }
     @Transactional
     public VideoDtos.UploadSession initiate(VideoDtos.PresignedUpload upload) {
-        consent.requireConsent(upload.metadata().teamId());
-        if (upload.sizeBytes() > maxBytes) throw new ResponseStatusException(PAYLOAD_TOO_LARGE, "Video exceeds the upload size limit");
-        VideoAsset asset = new VideoAsset(); asset.teamId = upload.metadata().teamId(); asset.matchId = upload.metadata().matchId();
-        asset.title = upload.metadata().title().trim(); asset.category = upload.metadata().category().trim(); asset.calibration = upload.metadata().calibration();
-        asset.contentType = upload.contentType(); asset.sizeBytes = upload.sizeBytes(); asset.uploadedBy = access.subject();
-        asset.objectKey = TenantContext.requireAcademyId() + "/" + asset.teamId + "/" + asset.getId();
-        asset.state = VideoAsset.State.UPLOADING; asset.expiresAt = Instant.now().plusSeconds(1800);
+        VideoAsset asset = uploading(upload, Duration.ofMinutes(30));
         videos.save(asset);
         audit("video.upload.initiated", asset);
         return new VideoDtos.UploadSession(asset.getId(), "PUT", storage.uploadUrl(asset.objectKey, asset.contentType), asset.contentType, 900);
     }
     @Transactional
     public VideoDtos.ResumableSession initiateMultipart(VideoDtos.PresignedUpload upload) {
+        VideoAsset asset = uploading(upload, Duration.ofDays(7));
+        asset.multipartUploadId = storage.startMultipart(asset.objectKey, asset.contentType);
+        videos.save(asset); audit("video.upload.initiated", asset);
+        return new VideoDtos.ResumableSession(asset.getId(), asset.multipartUploadId, PART_SIZE, asset.expiresAt);
+    }
+    private VideoAsset uploading(VideoDtos.PresignedUpload upload, Duration validity) {
         consent.requireConsent(upload.metadata().teamId());
-        if (upload.sizeBytes() > maxBytes) throw new ResponseStatusException(PAYLOAD_TOO_LARGE, "Video exceeds the upload size limit");
+        if (upload.sizeBytes() > maxBytes) throw new ResponseStatusException(CONTENT_TOO_LARGE, "Video exceeds the upload size limit");
         VideoAsset asset = new VideoAsset(); asset.teamId = upload.metadata().teamId(); asset.matchId = upload.metadata().matchId();
         asset.title = upload.metadata().title().trim(); asset.category = upload.metadata().category().trim(); asset.calibration = upload.metadata().calibration();
         asset.contentType = upload.contentType(); asset.sizeBytes = upload.sizeBytes(); asset.uploadedBy = access.subject();
         asset.objectKey = TenantContext.requireAcademyId() + "/" + asset.teamId + "/" + asset.getId();
-        asset.state = VideoAsset.State.UPLOADING;
-        asset.expiresAt = Instant.now().plus(Duration.ofDays(7));
-        asset.multipartUploadId = storage.startMultipart(asset.objectKey, asset.contentType);
-        videos.save(asset); audit("video.upload.initiated", asset);
-        return new VideoDtos.ResumableSession(asset.getId(), asset.multipartUploadId, PART_SIZE, asset.expiresAt);
+        asset.state = VideoAsset.State.UPLOADING; asset.expiresAt = Instant.now().plus(validity);
+        return asset;
     }
     @Transactional(readOnly = true)
     public VideoDtos.ResumableSession uploadSession(UUID id) {

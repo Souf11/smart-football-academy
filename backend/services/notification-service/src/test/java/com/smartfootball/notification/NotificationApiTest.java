@@ -1,12 +1,12 @@
 package com.smartfootball.notification;
 
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.databind.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -22,8 +22,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class NotificationApiTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
-    @MockBean JwtDecoder decoder;
-    @MockBean JavaMailSender mail;
+    @MockitoBean JwtDecoder decoder;
+    @MockitoBean JavaMailSender mail;
     @Autowired NotificationService service;
     @Autowired NotificationContactRepository contacts;
     @Autowired DeliveryProcessor deliveryProcessor;
@@ -47,11 +47,11 @@ class NotificationApiTest {
     @Test void persistsInboxAndTruthfulProviderStatusAndDeduplicatesRequests() throws Exception {
         register(parent()); UUID operation=UUID.randomUUID(); JsonNode announcement=announce(operation,Set.of("IN_APP","EMAIL","SMS"));
         org.assertj.core.api.Assertions.assertThat(announcement.get("deliveries").size()).isEqualTo(3);
-        org.assertj.core.api.Assertions.assertThat(announcement.get("deliveries").findValuesAsText("status")).containsExactlyInAnyOrder("DELIVERED","PENDING","UNSUPPORTED");
+        org.assertj.core.api.Assertions.assertThat(announcement.get("deliveries").findValuesAsString("status")).containsExactlyInAnyOrder("DELIVERED","PENDING","UNSUPPORTED");
         org.assertj.core.api.Assertions.assertThat(announce(operation,Set.of("IN_APP","EMAIL","SMS")).get("id")).isEqualTo(announcement.get("id"));
         mvc.perform(get("/api/v1/notifications/unread").with(parent())).andExpect(status().isOk()).andExpect(jsonPath("$.unread").value(1));
         JsonNode inbox=json.readTree(mvc.perform(get("/api/v1/notifications").with(parent())).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1)).andReturn().getResponse().getContentAsString());
-        String notification=inbox.get("content").get(0).get("id").asText();
+        String notification=inbox.get("content").get(0).get("id").asString("");
         mvc.perform(put("/api/v1/notifications/"+notification+"/read").with(coach())).andExpect(status().isNotFound());
         mvc.perform(put("/api/v1/notifications/"+notification+"/read").with(parent())).andExpect(status().isOk());
         mvc.perform(get("/api/v1/notifications/unread").with(parent())).andExpect(jsonPath("$.unread").value(0));
@@ -77,7 +77,7 @@ class NotificationApiTest {
         register(parent()); JsonNode a=announce(UUID.randomUUID(),Set.of("IN_APP"));
         var other=account("parent","ADMIN",UUID.randomUUID(),team);
         mvc.perform(get("/api/v1/notifications").with(other)).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
-        mvc.perform(get("/api/v1/announcements/"+a.get("id").asText()).with(other)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/announcements/"+a.get("id").asString("")).with(other)).andExpect(status().isNotFound());
     }
     @Test void honorsDisabledInAppPreferences() throws Exception {
         mvc.perform(put("/api/v1/notifications/preferences").with(parent()).contentType(MediaType.APPLICATION_JSON).content("{\"inApp\":false,\"email\":false,\"push\":false,\"sms\":false,\"whatsapp\":false}")).andExpect(status().isOk());
@@ -123,7 +123,7 @@ class NotificationApiTest {
                 .content("{\"inApp\":true,\"email\":false,\"push\":false,\"sms\":false,\"whatsapp\":false}")).andExpect(status().isOk());
         com.smartfootball.common.tenant.TenantContext.runAs(tenant,()->deliveryProcessor.process());
         org.mockito.Mockito.verify(mail,org.mockito.Mockito.never()).send(org.mockito.ArgumentMatchers.any(org.springframework.mail.SimpleMailMessage.class));
-        mvc.perform(get("/api/v1/announcements/"+a.get("id").asText()).with(coach())).andExpect(status().isOk()).andExpect(jsonPath("$.deliveries[0].status").value("SKIPPED"));
+        mvc.perform(get("/api/v1/announcements/"+a.get("id").asString("")).with(coach())).andExpect(status().isOk()).andExpect(jsonPath("$.deliveries[0].status").value("SKIPPED"));
     }
     @Test void anonymousRequestsAreRejected() throws Exception { mvc.perform(get("/api/v1/notifications")).andExpect(status().isUnauthorized()); }
 }

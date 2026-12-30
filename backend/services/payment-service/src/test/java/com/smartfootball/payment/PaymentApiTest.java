@@ -1,15 +1,15 @@
 package com.smartfootball.payment;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.smartfootball.common.tenant.TenantContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -35,9 +35,9 @@ class PaymentApiTest {
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
     @Autowired ReminderBatch reminders;
-    @MockBean JwtDecoder decoder;
-    @MockBean PaymentPlayerClient players;
-    @SpyBean YouCanPayClient provider;
+    @MockitoBean JwtDecoder decoder;
+    @MockitoBean PaymentPlayerClient players;
+    @MockitoSpyBean YouCanPayClient provider;
     UUID academy, player;
     @BeforeEach void setup() { academy = UUID.randomUUID(); player = UUID.randomUUID(); }
     RequestPostProcessor as(String role) { return as(role, List.of()); }
@@ -52,7 +52,7 @@ class PaymentApiTest {
     }
     JsonNode create() throws Exception { return create(UUID.randomUUID().toString(), LocalDate.now().toString()); }
     @Test void settlesCashIdempotentlyAndProducesAPdfReceipt() throws Exception {
-        String id = create().path("id").asText(); String settle = "/api/v1/payments/" + id + "/settle";
+        String id = create().path("id").asString(""); String settle = "/api/v1/payments/" + id + "/settle";
         String body = "{\"mode\":\"CASH\",\"reference\":\"cash-receipt-1\",\"version\":0}";
         mvc.perform(post(settle).with(as("ADMIN")).header("Idempotency-Key", "cash-1").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAID")).andExpect(jsonPath("$.amount").value(500.0));
@@ -63,8 +63,23 @@ class PaymentApiTest {
         assertThat(new String(receipt, 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
         assertThat(jdbc.queryForObject("select count(*) from domain_outbox where academy_id = ? and event_type = 'payment.received'", Integer.class, academy)).isEqualTo(1);
     }
+    @Test void pagesAndExportsInvoicesSharingADueDateWithoutLossOrRepetition() throws Exception {
+        var created = new java.util.HashSet<String>();
+        for (int i = 0; i < 6; i++) created.add(create("same-day-" + i, "2026-09-01").path("id").asString(""));
+        var listed = new java.util.ArrayList<String>();
+        for (int page = 0; page < 3; page++)
+            mapper.readTree(mvc.perform(get("/api/v1/payments?size=2&page=" + page).with(as("ADMIN"))).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString()).path("content").forEach(p -> listed.add(p.path("id").asString("")));
+        assertThat(listed).isSorted().containsExactlyInAnyOrderElementsOf(created);
+        byte[] sheet = mvc.perform(get("/api/v1/payments/export").with(as("ADMIN"))).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(sheet))) {
+            var exported = new java.util.ArrayList<String>();
+            book.getSheetAt(0).forEach(row -> { if (row.getCell(0) != null && created.contains(row.getCell(0).toString())) exported.add(row.getCell(0).toString()); });
+            assertThat(exported).containsExactlyElementsOf(listed);
+        }
+    }
     @Test void limitsPaymentVisibilityToAdministratorsAndTheCorrectFamily() throws Exception {
-        String id = create().path("id").asText();
+        String id = create().path("id").asString("");
         for (String role : List.of("COACH", "MEDICAL", "TECHNICAL_DIRECTOR", "PLAYER", "PARENT"))
             mvc.perform(get("/api/v1/payments/" + id).with(as(role))).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/payments/" + id).with(as("PARENT", List.of(player)))).andExpect(status().isOk());
@@ -117,13 +132,13 @@ class PaymentApiTest {
         assertThat(jdbc.queryForObject("select count(*) from domain_outbox where academy_id = ? and event_type = 'payment.overdue'", Integer.class, academy)).isEqualTo(1);
     }
     @Test void doesNotIssueReceiptsForUnpaidOrCancelledInvoices() throws Exception {
-        String id = create().path("id").asText();
+        String id = create().path("id").asString("");
         mvc.perform(get("/api/v1/payments/" + id + "/receipt").with(as("ADMIN"))).andExpect(status().isConflict());
         mvc.perform(delete("/api/v1/payments/" + id).with(as("ADMIN"))).andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/payments/" + id).with(as("ADMIN"))).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
     }
     @Test void verifiesSignedCardCallbacksAgainstTheProviderBeforeSettlement() throws Exception {
-        UUID id = UUID.fromString(create().path("id").asText()); UUID transaction = UUID.randomUUID();
+        UUID id = UUID.fromString(create().path("id").asString("")); UUID transaction = UUID.randomUUID();
         doReturn(new YouCanPayClient.Token(transaction.toString(), "token_verified", "pub_test_key", false)).when(provider).tokenize(any());
         mvc.perform(post("/api/v1/payments/" + id + "/checkout").with(as("PARENT", List.of(player))).header("Idempotency-Key", "card-1"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.token").value("token_verified"));
@@ -135,7 +150,7 @@ class PaymentApiTest {
         verify(provider, times(1)).transaction(transaction);
     }
     @Test void rejectsForgedSignaturesAndProviderAmountMismatches() throws Exception {
-        UUID id = UUID.fromString(create().path("id").asText()); UUID transaction = UUID.randomUUID();
+        UUID id = UUID.fromString(create().path("id").asString("")); UUID transaction = UUID.randomUUID();
         byte[] body = webhookBody(id, transaction, "provider-event-invalid");
         mvc.perform(post("/api/v1/payment-webhooks/youcanpay/" + academy).header("X-YOUCANPAY-SIGNATURE", "0".repeat(64)).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
         doReturn(new YouCanPayClient.Token(transaction.toString(), "token_mismatch", "pub_test_key", false)).when(provider).tokenize(any());

@@ -49,7 +49,8 @@ class DocumentStorage {
             String key = TenantContext.requireAcademyId() + "/players/" + playerId + "/" + UUID.randomUUID();
             minio.putObject(PutObjectArgs.builder().bucket(bucket).object(key).contentType(mime)
                     .stream(new ByteArrayInputStream(bytes), bytes.length, -1).build());
-            String name = file.getOriginalFilename() == null ? "document" : file.getOriginalFilename().replace('\\', '/');
+            String original = file.getOriginalFilename();
+            String name = original == null ? "document" : original.replace('\\', '/');
             name = name.substring(name.lastIndexOf('/') + 1).replaceAll("[\\p{Cntrl}]", "");
             if (name.isBlank() || name.length() > 255) throw new IllegalArgumentException("Invalid document filename");
             return new DocumentInput(type, name, key, mime, bytes.length, expiresOn);

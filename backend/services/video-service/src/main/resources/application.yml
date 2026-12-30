@@ -1,4 +1,6 @@
 spring:
+  jackson:
+    use-jackson2-defaults: true
   data:
     web:
       pageable:
@@ -45,7 +47,7 @@ spring:
         retry:
           enabled: true
           initial-interval: 1000
-          max-attempts: 5
+          max-retries: 4   # one delivery plus four retries
           multiplier: 2
   servlet:
     multipart:

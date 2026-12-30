@@ -3,7 +3,7 @@ package com.smartfootball.common.tenant;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.springframework.beans.factory.config.BeanPostProcessor;
-import org.springframework.boot.autoconfigure.orm.jpa.HibernatePropertiesCustomizer;
+import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
@@ -13,7 +13,7 @@ import java.sql.SQLException;
 import java.util.UUID;
 
 @Configuration(proxyBeanMethods = false)
-@org.springframework.boot.autoconfigure.domain.EntityScan("com.smartfootball")
+@org.springframework.boot.persistence.autoconfigure.EntityScan("com.smartfootball")
 @org.springframework.data.jpa.repository.config.EnableJpaRepositories(basePackages = "com.smartfootball", repositoryBaseClass = TenantRepository.class)
 public class TenantPersistenceConfiguration {
     @Bean

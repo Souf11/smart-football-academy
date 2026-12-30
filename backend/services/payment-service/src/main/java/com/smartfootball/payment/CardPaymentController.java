@@ -1,6 +1,6 @@
 package com.smartfootball.payment;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.smartfootball.common.tenant.TenantContext;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

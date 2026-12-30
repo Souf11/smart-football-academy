@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.3.4</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
 
@@ -23,10 +23,19 @@
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <spring-cloud.version>2023.0.3</spring-cloud.version>
-        <testcontainers.version>1.21.4</testcontainers.version>
-        <sonar.version>4.0.0.4121</sonar.version>
-        <jacoco.version>0.8.12</jacoco.version>
+        <spring-cloud.version>2026.0.1</spring-cloud.version>
+        <testcontainers.version>2.0.5</testcontainers.version>
+        <sonar.version>5.9.0.7382</sonar.version>
+        <jacoco.version>0.8.16</jacoco.version>
+        <springdoc.version>3.3.1</springdoc.version>
+        <pdfbox.version>3.0.8</pdfbox.version>
+        <poi.version>5.5.1</poi.version>
+        <icu4j.version>78.3</icu4j.version>
+        <minio.version>8.6.0</minio.version>
+        <!-- Spring 6+ proxies package-private @Transactional methods; S2230 describes the older behaviour. -->
+        <sonar.issue.ignore.multicriteria>packagePrivateTx</sonar.issue.ignore.multicriteria>
+        <sonar.issue.ignore.multicriteria.packagePrivateTx.ruleKey>java:S2230</sonar.issue.ignore.multicriteria.packagePrivateTx.ruleKey>
+        <sonar.issue.ignore.multicriteria.packagePrivateTx.resourceKey>**/*.java</sonar.issue.ignore.multicriteria.packagePrivateTx.resourceKey>
     </properties>
 
     <modules>
@@ -49,8 +58,8 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>org.springframework.security</groupId>
-            <artifactId>spring-security-test</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-test</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -81,6 +90,31 @@
                 <artifactId>common-library</artifactId>
                 <version>${project.version}</version>
             </dependency>
+            <dependency>
+                <groupId>org.springdoc</groupId>
+                <artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
+                <version>${springdoc.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.pdfbox</groupId>
+                <artifactId>pdfbox</artifactId>
+                <version>${pdfbox.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.poi</groupId>
+                <artifactId>poi-ooxml</artifactId>
+                <version>${poi.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.ibm.icu</groupId>
+                <artifactId>icu4j</artifactId>
+                <version>${icu4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.minio</groupId>
+                <artifactId>minio</artifactId>
+                <version>${minio.version}</version>
+            </dependency>
         </dependencies>
     </dependencyManagement>
 
@@ -96,7 +130,6 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-compiler-plugin</artifactId>
-                    <version>3.13.0</version>
                     <configuration>
                         <source>${java.version}</source>
                         <target>${java.version}</target>

@@ -1,6 +1,6 @@
 package com.smartfootball.video;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.time.Duration;
@@ -13,9 +13,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import static org.assertj.core.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -38,9 +38,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class VideoApiIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
-    @MockBean VideoStorage storage;
-    @MockBean PlayerConsentClient consent;
-    @MockBean JwtDecoder decoder;
+    @MockitoBean VideoStorage storage;
+    @MockitoBean PlayerConsentClient consent;
+    @MockitoBean JwtDecoder decoder;
     @Autowired RetentionPolicyService policy;
     @Autowired VideoRepository videos;
     @Autowired AnalysisJobRepository jobs;
@@ -61,7 +61,7 @@ class VideoApiIntegrationTest {
         var result = mvc.perform(multipart("/api/v1/videos").file(metadata).file(file).with(coach(academy, team)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.sizeBytes").value(12))
                 .andReturn();
-        return UUID.fromString(mapper.readTree(result.getResponse().getContentAsString()).path("id").asText());
+        return UUID.fromString(mapper.readTree(result.getResponse().getContentAsString()).path("id").asString(""));
     }
     @Test void uploadPersistsAndQueuesExactlyOnePendingAnalysis() throws Exception {
         UUID id = upload();
@@ -98,11 +98,21 @@ class VideoApiIntegrationTest {
         var result = mvc.perform(post("/api/v1/videos/uploads").contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsBytes(input)).with(coach(academy, team)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.expiresInSeconds").value(900)).andReturn();
-        UUID id = UUID.fromString(mapper.readTree(result.getResponse().getContentAsString()).path("videoId").asText());
+        UUID id = UUID.fromString(mapper.readTree(result.getResponse().getContentAsString()).path("videoId").asString(""));
         mvc.perform(post("/api/v1/videos/{id}/analysis", id).with(coach(academy, team))).andExpect(status().isConflict());
         mvc.perform(post("/api/v1/videos/{id}/complete", id).with(coach(academy, team))).andExpect(status().isOk());
         verify(storage).verify(any(), eq(12L), eq("video/mp4"));
         mvc.perform(get("/api/v1/videos/{id}/download", id).with(coach(academy, team))).andExpect(status().isForbidden());
+    }
+    @Test void refusesOversizedUploadSessionsAndEmptyFiles() throws Exception {
+        var input = new VideoDtos.PresignedUpload(new VideoDtos.UploadMetadata(team, null, "Match", "U15", null), "video/mp4", Long.MAX_VALUE);
+        for (String path : java.util.List.of("uploads", "multipart-uploads"))
+            mvc.perform(post("/api/v1/videos/" + path).contentType(MediaType.APPLICATION_JSON)
+                    .content(mapper.writeValueAsBytes(input)).with(coach(academy, team))).andExpect(status().is(413));
+        var metadata = new org.springframework.mock.web.MockMultipartFile("metadata", "", "application/json", mapper.writeValueAsBytes(input.metadata()));
+        var empty = new org.springframework.mock.web.MockMultipartFile("file", "empty.mp4", "video/mp4", new byte[0]);
+        mvc.perform(multipart("/api/v1/videos").file(metadata).file(empty).with(coach(academy, team))).andExpect(status().is(413));
+        verify(storage, never()).put(any(), any(), anyLong(), any());
     }
     @Test void calibrationIsValidatedStoredAndSentToTheWorker() throws Exception {
         UUID id = upload();
@@ -146,7 +156,7 @@ class VideoApiIntegrationTest {
         var result = mvc.perform(post("/api/v1/videos/multipart-uploads").contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsBytes(input)).with(coach(academy, team)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.uploadId").value("s3-upload-id")).andReturn();
-        UUID id = UUID.fromString(mapper.readTree(result.getResponse().getContentAsString()).path("videoId").asText());
+        UUID id = UUID.fromString(mapper.readTree(result.getResponse().getContentAsString()).path("videoId").asString(""));
         mvc.perform(get("/api/v1/videos/{id}/upload-session", id).with(coach(academy, team)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.partSizeBytes").value(VideoService.PART_SIZE));
         mvc.perform(get("/api/v1/videos/{id}/parts/2", id).with(coach(academy, team)))
@@ -254,5 +264,37 @@ class VideoApiIntegrationTest {
             return null;
         }).when(tenants).forEachTenant(any());
         return tenants;
+    }
+    private void settings(TenantOperations tenants, String json) {
+        new RetentionSettingsListener(mapper, policy, tenants).receive(new org.springframework.amqp.core.Message(json.getBytes(StandardCharsets.UTF_8)));
+    }
+    @Test void academySettingsEventsChangeRetentionAndInvalidOnesAreRejected() {
+        TenantOperations tenants = mock(TenantOperations.class);
+        String event = "{\"eventId\":\"%s\",\"version\":1,\"type\":\"%s\",\"academyId\":\"%s\",\"occurredAt\":\"%s\",\"payload\":{\"rawVideoRetentionDays\":%s}}";
+        settings(tenants, event.formatted(UUID.randomUUID(), "academy.settings.updated", academy, Instant.now(), "45"));
+        verify(tenants).register(academy);
+        TenantContext.runAs(academy, () -> assertThat(policy.days()).isEqualTo(45));
+        for (String json : List.of("not json", event.formatted(UUID.randomUUID(), "season.updated", academy, Instant.now(), "10"),
+                event.formatted(UUID.randomUUID(), "academy.settings.updated", academy, Instant.now(), "\"many\""),
+                event.formatted(UUID.randomUUID(), "academy.settings.updated", academy, Instant.now(), "0")))
+            assertThatThrownBy(() -> settings(tenants, json)).as(json).isInstanceOf(org.springframework.amqp.AmqpRejectAndDontRequeueException.class);
+        TenantContext.runAs(academy, () -> assertThat(policy.days()).isEqualTo(45));
+    }
+    @Test void dispatcherSendsReadyVideosRetriesBrokerFailuresAndDropsExpiredOnes() throws Exception {
+        UUID sent = upload(), failing = upload(), expired = upload();
+        jdbc.update("update video_asset set created_at = ? where id = ?", java.sql.Timestamp.from(Instant.now().minusSeconds(400 * 86400L)), expired);
+        AnalysisPublisher publisher = mock(AnalysisPublisher.class);
+        doThrow(new IllegalStateException("broker down")).when(publisher).publish(any(), argThat(video -> video != null && video.getId().equals(failing)));
+        var dispatcher = new AnalysisDispatcher(jobs, videos, publisher, transaction, onlyThisAcademy(), policy);
+        dispatcher.dispatch(); dispatcher.dispatch();
+        TenantContext.runAs(academy, () -> {
+            assertThat(onlyJob(sent)).satisfies(job -> { assertThat(job.status).isEqualTo(AnalysisJob.Status.DISPATCHED); assertThat(job.dispatchedAt).isNotNull(); });
+            assertThat(onlyJob(failing)).satisfies(job -> {
+                assertThat(job.status).isEqualTo(AnalysisJob.Status.QUEUED); assertThat(job.attempts).isEqualTo(1);
+                assertThat(job.nextAttemptAt).isAfter(Instant.now());
+            });
+            assertThat(onlyJob(expired).status).isEqualTo(AnalysisJob.Status.FAILED);
+        });
+        verify(publisher, times(2)).publish(any(), any());
     }
 }

@@ -1,6 +1,6 @@
 package com.smartfootball.notification;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.smartfootball.common.messaging.DomainEvent;
 import com.smartfootball.common.tenant.TenantOperations;
 import java.time.Instant;

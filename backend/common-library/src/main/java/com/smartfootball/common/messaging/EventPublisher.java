@@ -1,7 +1,7 @@
 package com.smartfootball.common.messaging;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +16,6 @@ public class EventPublisher {
     public void publish(String type, Object payload) {
         if (type == null || !type.matches("[a-z][a-z0-9_.-]{1,119}")) throw new IllegalArgumentException("Invalid event type.");
         try { outbox.save(new OutboxEvent(type, mapper.writeValueAsString(payload))); }
-        catch (JsonProcessingException e) { throw new IllegalArgumentException("The event cannot be serialized.", e); }
+        catch (JacksonException e) { throw new IllegalArgumentException("The event cannot be serialized.", e); }
     }
 }

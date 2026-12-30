@@ -20,7 +20,7 @@ public class TenantRepository<T, ID> extends SimpleJpaRepository<T, ID> {
         var builder = manager.getCriteriaBuilder();
         var criteria = builder.createQuery(information.getJavaType());
         var root = criteria.from(information.getJavaType());
-        criteria.select(root).where(builder.equal(root.get(information.getIdAttribute().getName()), id));
+        criteria.select(root).where(builder.equal(root.get(information.getRequiredIdAttribute().getName()), id));
         return manager.createQuery(criteria).getResultStream().findFirst();
     }
     @Override public boolean existsById(ID id) { return findById(id).isPresent(); }

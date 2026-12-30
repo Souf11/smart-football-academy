@@ -21,7 +21,7 @@ class PaymentController {
     private final ReceiptService receipts;
     PaymentController(PaymentService payments, ReceiptService receipts) { this.payments = payments; this.receipts = receipts; }
     @GetMapping("/payments") Page<PaymentView> list(@RequestParam(required = false) UUID playerId,
-            @PageableDefault(size = 20, sort = "dueDate") Pageable page) { return payments.list(playerId, page); }
+            @PageableDefault(size = 20, sort = {"dueDate", "id"}) Pageable page) { return payments.list(playerId, page); }
     @GetMapping("/payments/{id}") PaymentView get(@PathVariable UUID id) { return payments.get(id); }
     @GetMapping("/payments/summary") PaymentSummary summary(@RequestParam(required = false) UUID playerId) { return payments.summary(playerId); }
     @PostMapping("/payments") @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasRole('ADMIN')")

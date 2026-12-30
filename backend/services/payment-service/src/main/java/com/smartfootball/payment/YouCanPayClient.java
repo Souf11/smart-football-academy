@@ -1,6 +1,6 @@
 package com.smartfootball.payment;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
@@ -50,9 +50,9 @@ class YouCanPayClient {
             JsonNode response = client.post().uri(sandbox ? "/sandbox/api/tokenize" : "/api/tokenize")
                     .accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form).retrieve().body(JsonNode.class);
             if (response == null) throw new IllegalArgumentException();
-            String transactionId = UUID.fromString(response.path("transaction_id").asText()).toString();
+            String transactionId = UUID.fromString(response.path("transaction_id").asString("")).toString();
             JsonNode tokenNode = response.path("token");
-            String token = tokenNode.isTextual() ? tokenNode.asText() : tokenNode.path("id").asText();
+            String token = tokenNode.isString() ? tokenNode.asString("") : tokenNode.path("id").asString("");
             if (!token.matches("[A-Za-z0-9_-]{1,255}")) throw new IllegalArgumentException();
             return new Token(transactionId, token, publicKey, sandbox);
         } catch (RestClientException | IllegalArgumentException ex) {

@@ -1,7 +1,7 @@
 package com.smartfootball.analytics;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.smartfootball.common.api.*;
 import com.smartfootball.common.security.AccessControl;
 import com.smartfootball.common.tenant.TenantContext;
@@ -70,7 +70,7 @@ public class AnalyticsService {
         try {
             jdbc.update("update player_report set track_json = ? where run_id = ? and tracking_id = ? and academy_id = ?",
                     mapper.writeValueAsString(player.track()), runId, player.trackingId(), TenantContext.requireAcademyId());
-        } catch (com.fasterxml.jackson.core.JsonProcessingException ex) { throw new IllegalArgumentException("Invalid track", ex); }
+        } catch (tools.jackson.core.JacksonException ex) { throw new IllegalArgumentException("Invalid track", ex); }
     }
     /** Positions of every player of one analysis, to draw them over the video. */
     @Transactional(readOnly = true)
@@ -80,7 +80,7 @@ public class AnalyticsService {
             try {
                 return new AnalyticsDtos.PlayerTrack(row.getObject(1, UUID.class),
                         mapper.readValue(row.getString(2), new TypeReference<List<List<Integer>>>() {}));
-            } catch (com.fasterxml.jackson.core.JsonProcessingException ex) { throw new IllegalStateException("Stored track is invalid", ex); }
+            } catch (tools.jackson.core.JacksonException ex) { throw new IllegalStateException("Stored track is invalid", ex); }
         }, jobId, TenantContext.requireAcademyId());
     }
     @Transactional(readOnly = true)

@@ -1,6 +1,6 @@
 package com.smartfootball.analytics;
 
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.databind.*;
 import com.smartfootball.common.tenant.TenantContext;
 import java.net.http.HttpClient;
 import java.time.*;

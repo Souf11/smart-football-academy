@@ -1,13 +1,13 @@
 package com.smartfootball.medical;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -30,8 +30,8 @@ class MedicalApiTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
-    @MockBean JwtDecoder decoder;
-    @MockBean MedicalPlayerClient players;
+    @MockitoBean JwtDecoder decoder;
+    @MockitoBean MedicalPlayerClient players;
     UUID academy, player, team;
     @BeforeEach void setup() { academy = UUID.randomUUID(); player = UUID.randomUUID(); team = UUID.randomUUID(); when(players.teamOf(any())).thenReturn(team); }
     RequestPostProcessor as(String role) { return as(role, List.of(), List.of()); }
@@ -45,7 +45,7 @@ class MedicalApiTest {
         return mapper.readTree(mvc.perform(post(base() + "/injuries").with(as("MEDICAL")).contentType(MediaType.APPLICATION_JSON).content(injuryBody())).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
     }
     @Test void encryptsClinicalFieldsAndAuditsAuthorizedReads() throws Exception {
-        String id = injury().path("id").asText();
+        String id = injury().path("id").asString("");
         String encrypted = jdbc.queryForObject("select diagnosis from injuries where id = ?", String.class, UUID.fromString(id));
         assertThat(encrypted).startsWith("v1:").doesNotContain("Confidential");
         mvc.perform(get(base() + "/injuries/" + id).with(as("MEDICAL"))).andExpect(status().isOk()).andExpect(jsonPath("$.diagnosis").value("Confidential diagnosis"));
@@ -75,7 +75,7 @@ class MedicalApiTest {
         mvc.perform(post(base() + "/loads").with(as("MEDICAL")).contentType(MediaType.APPLICATION_JSON).content(load.replace(":8}", ":11}"))).andExpect(status().isBadRequest());
     }
     @Test void rejectsCrossTenantIdentifiersAndStaleClinicalUpdates() throws Exception {
-        String id = injury().path("id").asText(); String url = base() + "/injuries/" + id;
+        String id = injury().path("id").asString(""); String url = base() + "/injuries/" + id;
         String update = injuryBody().replace("}", ",\"version\":0}").replace("Private treatment", "Changed treatment");
         mvc.perform(put(url).with(as("MEDICAL")).contentType(MediaType.APPLICATION_JSON).content(update)).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
         mvc.perform(put(url).with(as("MEDICAL")).contentType(MediaType.APPLICATION_JSON).content(update)).andExpect(status().isConflict());

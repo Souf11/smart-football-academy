@@ -1,12 +1,12 @@
 package com.smartfootball.identity;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.smartfootball.academy.AcademyApplication;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -21,16 +21,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(classes = AcademyApplication.class, properties = {
     "spring.datasource.url=jdbc:h2:mem:identity-test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "spring.datasource.username=sa", "spring.datasource.password=", "spring.datasource.driver-class-name=org.h2.Driver",
-    "sfa.messaging.dispatch-enabled=false", "sfa.security.require-staff-mfa=false", "spring.rabbitmq.listener.simple.auto-startup=false",
+    "sfa.messaging.dispatch-enabled=false", "sfa.security.require-staff-mfa=false", "spring.rabbitmq.listener.simple.auto-startup=false", "sfa.messaging.listeners-enabled=false",
     "sfa.storage.access-key=synthetic-storage", "sfa.storage.secret-key=synthetic-storage-password", "spring.jpa.hibernate.ddl-auto=validate"
 })
 @AutoConfigureMockMvc
 class IdentityAdministrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
-    @MockBean JwtDecoder decoder;
-    @MockBean KeycloakMembershipProvisioner provisioner;
-    @MockBean com.smartfootball.dashboard.DashboardRemoteClient dashboard;
+    @MockitoBean JwtDecoder decoder;
+    @MockitoBean KeycloakMembershipProvisioner provisioner;
+    @MockitoBean com.smartfootball.dashboard.DashboardRemoteClient dashboard;
     final UUID academy = UUID.randomUUID();
     @Test void coachDashboardNeverRequestsFinanceAndRejectsOtherTeams() throws Exception {
         UUID assigned = UUID.randomUUID();
@@ -53,7 +53,7 @@ class IdentityAdministrationTest {
         String body = mvc.perform(post("/api/v1/invitations").with(admin()).contentType("application/json")
                 .content("{\"email\":\"parent@example.test\",\"role\":\"PARENT\",\"teamIds\":[],\"playerIds\":[]}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        return mapper.readTree(body).path("acceptancePath").asText();
+        return mapper.readTree(body).path("acceptancePath").asString("");
     }
     @Test void invitationRequiresVerifiedMatchingIdentityAndIsSingleUse() throws Exception {
         String path = invite();
@@ -65,7 +65,7 @@ class IdentityAdministrationTest {
     @Test void revokedInvitationCannotBeAccepted() throws Exception {
         String path = invite();
         String list = mvc.perform(get("/api/v1/invitations").with(admin())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String id = mapper.readTree(list).path("content").get(0).path("id").asText();
+        String id = mapper.readTree(list).path("content").get(0).path("id").asString("");
         mvc.perform(delete("/api/v1/invitations/{id}", id).with(admin())).andExpect(status().isNoContent());
         mvc.perform(post(path).with(recipient("parent@example.test"))).andExpect(status().isConflict());
         verifyNoInteractions(provisioner);
@@ -74,7 +74,7 @@ class IdentityAdministrationTest {
         String season = mvc.perform(post("/api/v1/seasons").with(admin()).contentType("application/json")
                 .content("{\"name\":\"2026-2027\",\"startsOn\":\"2026-08-01\",\"endsOn\":\"2027-07-01\",\"active\":true}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        String id = mapper.readTree(season).path("id").asText();
+        String id = mapper.readTree(season).path("id").asString("");
         String settings = "{\"name\":\"Academy\",\"timezone\":\"Africa/Casablanca\",\"language\":\"fr\",\"rawVideoRetentionDays\":365,\"currentSeasonId\":\"" + id + "\"}";
         mvc.perform(put("/api/v1/settings/academy").with(admin()).contentType("application/json").content(settings)).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(0));
         mvc.perform(put("/api/v1/settings/academy").with(admin()).contentType("application/json").content(settings)).andExpect(status().isConflict());
