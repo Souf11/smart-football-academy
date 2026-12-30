@@ -168,4 +168,25 @@ class TrainingApiTest {
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
         mvc.perform(delete("/api/v1/trainings/"+session+"/drills/"+exercise).with(coach())).andExpect(status().isNotFound());
     }
+    @Test void simultaneousRequestsCannotDoubleBookATeam() throws Exception {
+        for(int round=0;round<10;round++) {
+            UUID bookedTeam=UUID.randomUUID();
+            var together=new java.util.concurrent.CyclicBarrier(4);
+            org.mockito.Mockito.doAnswer(call->together.await(10,java.util.concurrent.TimeUnit.SECONDS)).when(directory).assertTeam(bookedTeam);
+            String session=json.writeValueAsString(Map.of("teamId",bookedTeam,"title","Passing","location","Pitch A","startsAt","2026-11-20T15:00:00Z","endsAt","2026-11-20T16:30:00Z"));
+            String match=json.writeValueAsString(Map.of("teamId",bookedTeam,"competition","League","homeTeam","A","awayTeam","B","venue","Pitch A","home",true,"startsAt","2026-11-20T15:00:00Z","endsAt","2026-11-20T16:30:00Z"));
+            var pool=java.util.concurrent.Executors.newFixedThreadPool(4);
+            try {
+                List<java.util.concurrent.Future<Integer>> results=new ArrayList<>();
+                for(int i=0;i<4;i++) {
+                    boolean training=i%2==0;
+                    results.add(pool.submit(()->mvc.perform(post(training ? "/api/v1/trainings" : "/api/v1/matches").with(user("COACH",tenant,bookedTeam))
+                            .contentType(MediaType.APPLICATION_JSON).content(training ? session : match)).andReturn().getResponse().getStatus()));
+                }
+                List<Integer> statuses=new ArrayList<>();
+                for(var result:results) statuses.add(result.get(20,java.util.concurrent.TimeUnit.SECONDS));
+                assertThat(statuses).containsExactlyInAnyOrder(201,409,409,409);
+            } finally { pool.shutdownNow(); }
+        }
+    }
 }

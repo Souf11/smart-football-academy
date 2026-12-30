@@ -4,6 +4,7 @@ import com.smartfootball.common.api.ConflictException;
 import com.smartfootball.common.api.NotFoundException;
 import com.smartfootball.common.security.AccessControl;
 import com.smartfootball.common.messaging.EventPublisher;
+import com.smartfootball.common.tenant.TenantOperations;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -28,13 +29,14 @@ class TrainingService {
     private final EventPublisher events;
     private final EntityManager entityManager;
     private final TrainingDirectoryClient directory;
+    private final TenantOperations tenants;
     TrainingService(TrainingSessionRepository sessions, DrillRepository drills, AttendanceRepository attendance,
                     MatchFixtureRepository matches, ConvocationRepository convocations, LineupRepository lineups, AccessControl access,
-                    AttendanceOperationRepository operations, MatchPerformanceRepository performances, EventPublisher events, EntityManager entityManager,TrainingDirectoryClient directory) {
+                    AttendanceOperationRepository operations, MatchPerformanceRepository performances, EventPublisher events, EntityManager entityManager,TrainingDirectoryClient directory,TenantOperations tenants) {
         this.sessions=sessions; this.drills=drills; this.attendance=attendance; this.matches=matches;
         this.convocations=convocations; this.lineups=lineups; this.access=access;
         this.operations=operations; this.performances=performances; this.events=events; this.entityManager=entityManager;
-        this.directory=directory;
+        this.directory=directory; this.tenants=tenants;
     }
     Page<SessionView> sessions(UUID teamId, Instant from, Instant until, int page, int size) {
         window(from,until); return sessions.findWindow(teamId,from,until,page(page,size)).map(SessionView::of);
@@ -190,9 +192,11 @@ class TrainingService {
     private MatchFixture findMatch(UUID id) { return matches.findById(id).orElseThrow(() -> new NotFoundException("Match not found")); }
     private MatchFixture activeMatch(UUID id) { MatchFixture m=findMatch(id); if(m.status!=MatchStatus.SCHEDULED) throw new ConflictException("Match is not scheduled"); return m; }
     private void ensureAvailable(UUID teamId, Instant from, Instant until) {
+        tenants.lockCurrentTenant();
         if(sessions.countOverlap(teamId,from,until)>0 || matches.countOverlap(teamId,from,until)>0) throw new ConflictException("Team already has a session or match during this time");
     }
     private void ensureAvailableExcept(UUID teamId,Instant from,Instant until,UUID exceptId) {
+        tenants.lockCurrentTenant();
         if(sessions.countOverlapExcept(teamId,from,until,exceptId)>0 || matches.countOverlapExcept(teamId,from,until,exceptId)>0) throw new ConflictException("Team already has a session or match during this time");
     }
     private static void checkVersion(long current,long expected) { if(current!=expected) throw new ConflictException("Schedule changed; reload before editing"); }
