@@ -6,6 +6,8 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <svg
+      class="block shrink-0"
+      aria-hidden="true"
       [attr.width]="size"
       [attr.height]="size"
       viewBox="0 0 24 24"
@@ -181,6 +183,19 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
         }
         @case ('filter') {
           <polygon points="4 4 20 4 14 12.5 14 19 10 21 10 12.5 4 4"/>
+        }
+        @case ('menu') {
+          <path d="M4 6.5h16M4 12h16M4 17.5h16"/>
+        }
+        @case ('settings') {
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.6a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.6a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2Z"/>
+        }
+        @case ('activity') {
+          <path d="M3 12h4l3-8 4 16 3-8h4"/>
+        }
+        @case ('refresh') {
+          <path d="M20 11a8 8 0 0 0-14.3-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14.3 4l1.7-2M20 20v-5h-5"/>
         }
         @default {
           <circle cx="12" cy="12" r="9"/>

@@ -11,6 +11,8 @@ import { AuthService } from '../../core/services/auth.service';
 import { PlayerService } from '../../core/services/player.service';
 import { TeamService } from '../../core/services/team.service';
 import { VideoAnalysisService } from '../../core/services/video-analysis.service';
+import { NoticeComponent } from '../../shared/ui/notice/notice.component';
+import { LoadingComponent } from '../../shared/ui/loading/loading.component';
 import { PageHeaderComponent } from '../../shared/ui/page-header/page-header.component';
 import { PitchCalibratorComponent } from './pitch-calibrator.component';
 import { Identity, PlayerReportComponent } from './player-report.component';
@@ -23,33 +25,33 @@ type Group = 'ALL' | 'A' | 'B' | 'OTHER';
 @Component({
   selector: 'sfa-video-analysis',
   standalone: true,
-  imports: [DatePipe, FormsModule, PageHeaderComponent, PitchCalibratorComponent, PlayerReportComponent, TrackedVideoComponent],
+  imports: [DatePipe, FormsModule, PageHeaderComponent, PitchCalibratorComponent, PlayerReportComponent, TrackedVideoComponent, NoticeComponent, LoadingComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <sfa-page-header title="Analyse vidéo">
       @if (canUpload()) {
-        <button type="button" class="btn-primary" [disabled]="!scopeId() || progress() !== null" (click)="uploadOpen() ? closeUpload() : uploadOpen.set(true)">
+        <button type="button" [class]="uploadOpen() ? 'btn-secondary' : 'btn-primary'" [disabled]="!scopeId() || progress() !== null" (click)="uploadOpen() ? closeUpload() : uploadOpen.set(true)">
           {{ uploadOpen() ? 'Fermer' : 'Importer une vidéo' }}
         </button>
       }
     </sfa-page-header>
 
-    @if (error()) { <p class="mb-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700" role="alert">{{ error() }}</p> }
+    <sfa-notice [message]="error()" />
     @if (matchId()) {
       <div class="mb-4 flex flex-wrap items-center gap-3 text-sm">
         <span>{{ matchLabel() || 'Match sélectionné' }}</span>
-        <button class="btn-secondary !py-2" type="button" [disabled]="progress() !== null" (click)="clearMatchFilter()">Afficher toutes les vidéos</button>
+        <button class="btn-secondary btn-sm" type="button" [disabled]="progress() !== null" (click)="clearMatchFilter()">Afficher toutes les vidéos</button>
       </div>
     }
 
     @if (uploadOpen()) {
       <form class="card mb-6" #uploadForm="ngForm" (ngSubmit)="upload()">
         <div class="grid gap-3 sm:grid-cols-2">
-          <label class="text-sm font-semibold">Fichier vidéo
-            <input class="input-field mt-1" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" (change)="chooseFile($any($event.target).files?.[0])" [disabled]="progress() !== null" />
+          <label class="field">Fichier vidéo
+            <input class="input-field" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" (change)="chooseFile($any($event.target).files?.[0])" [disabled]="progress() !== null" />
           </label>
-          <label class="text-sm font-semibold">Titre
-            <input class="input-field mt-1" name="title" [(ngModel)]="title" maxlength="200" required [disabled]="progress() !== null" />
+          <label class="field">Titre
+            <input class="input-field" name="title" [(ngModel)]="title" maxlength="200" required [disabled]="progress() !== null" />
           </label>
         </div>
         <p class="mt-2 text-sm text-night-900/70">Filmez depuis un point fixe et en hauteur, avec le plus de terrain possible. MP4, WebM ou MOV.</p>
@@ -57,10 +59,10 @@ type Group = 'ALL' | 'A' | 'B' | 'OTHER';
           <div class="mt-4 flex flex-wrap items-center gap-3">
             <progress class="h-2 w-full max-w-96 accent-pitch" [value]="progress()" max="100" aria-label="Téléversement"></progress>
             <span class="text-sm tabular-nums" role="status">{{ progress() }} %</span>
-            <button class="btn-secondary !py-2" type="button" (click)="cancelUpload()">Interrompre</button>
+            <button class="btn-secondary btn-sm" type="button" (click)="cancelUpload()">Interrompre</button>
           </div>
         } @else if (localUrl()) {
-          <h2 class="mb-2 mt-6 font-display text-xl font-bold">Repérer le terrain</h2>
+          <h2 class="mb-2 mt-6 section-title">Repérer le terrain</h2>
           <sfa-pitch-calibrator [src]="localUrl()" (calibrationChange)="draft.set($event)" />
           <div class="mt-5 flex flex-wrap items-center gap-3">
             <button class="btn-primary" type="submit" [disabled]="uploadForm.invalid || !draft()">Lancer l’analyse</button>
@@ -73,20 +75,20 @@ type Group = 'ALL' | 'A' | 'B' | 'OTHER';
     @if (isStaff()) {
       <div class="grid items-start gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <nav aria-label="Vidéos">
-          <label class="block text-sm font-semibold">Équipe
-            <select class="input-field mt-1 !py-2" [ngModel]="scopeId()" (ngModelChange)="changeScope($event)" [disabled]="progress() !== null">
+          <label class="field">Équipe
+            <select class="input-field" [ngModel]="scopeId()" (ngModelChange)="changeScope($event)" [disabled]="progress() !== null">
               <option value="" disabled>Choisir une équipe</option>
               @for (team of teams.teams(); track team.id) { <option [value]="team.id">{{ team.name }}</option> }
             </select>
           </label>
-          @if (loading()) { <p class="mt-4 text-sm text-night-900/70" role="status">Chargement des vidéos…</p> }
+          @if (loading()) { <div class="mt-5"><sfa-loading label="Chargement des vidéos…" /></div> }
           @else {
             <ul class="mt-4 grid gap-1">
               @for (video of filteredVideos(); track video.id) {
-                <li><button type="button" class="w-full rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-white" [class.bg-white]="videoId() === video.id" [class.shadow-card]="videoId() === video.id"
+                <li><button type="button" class="w-full rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-white" [class.bg-white]="videoId() === video.id" [class.font-semibold]="videoId() === video.id"
                   [attr.aria-current]="videoId() === video.id" (click)="selectVideo(video.id)">
                   <span class="block break-words text-sm font-semibold">{{ video.title }}</span>
-                  <span class="text-xs text-night-900/70">{{ video.createdAt | date:'dd/MM/yyyy' }}</span>
+                  <span class="text-xs text-night-900/70">{{ video.createdAt | date:'d MMM yyyy' }}</span>
                 </button></li>
               }
             </ul>
@@ -95,10 +97,10 @@ type Group = 'ALL' | 'A' | 'B' | 'OTHER';
 
         @if (selectedVideo(); as video) {
           <div class="min-w-0">
-            <section class="rounded-2xl bg-white shadow-card">
+            <section class="rounded-xl border border-night-900/10 bg-white">
               @if (calibrating()) {
                 <div class="p-5">
-                  <h2 class="mb-2 font-display text-2xl font-bold">Repérer le terrain</h2>
+                  <h2 class="mb-2 section-title">Repérer le terrain</h2>
                   @if (playback(); as url) { <sfa-pitch-calibrator [src]="url" [initial]="video.calibration ?? null" (calibrationChange)="draft.set($event)" /> }
                   <div class="mt-5 flex flex-wrap gap-3">
                     <button type="button" class="btn-primary" [disabled]="!draft() || busy() || hasRunningJob()" (click)="saveCalibration(video.id)">Enregistrer et analyser</button>
@@ -108,15 +110,15 @@ type Group = 'ALL' | 'A' | 'B' | 'OTHER';
               } @else {
                 @if (playback(); as url) {
                   <sfa-tracked-video [src]="url" [tracks]="tracks()" [reports]="runReports()" [selectedId]="reportId()" (playerSelect)="selectReport($event)" />
-                } @else { <div class="flex h-64 items-center justify-center rounded-t-2xl bg-night-900 text-sm text-white/80" role="status">Chargement de la vidéo…</div> }
+                } @else { <div class="flex h-64 items-center justify-center rounded-t-xl bg-night-900 text-sm text-white/80" role="status">Chargement de la vidéo…</div> }
                 <div class="flex flex-wrap items-center justify-between gap-3 border-t border-night-900/10 px-4 py-3">
-                  <h2 class="font-display text-xl font-bold">{{ video.title }}</h2>
+                  <h2 class="section-title">{{ video.title }}</h2>
                   <div class="flex flex-wrap gap-2">
                     @if (canUpload()) {
-                      <button type="button" class="btn-secondary !px-4 !py-2" (click)="calibrating.set(true)" [disabled]="busy() || hasRunningJob() || !playback()">{{ video.calibration ? 'Ajuster le terrain' : 'Repérer le terrain' }}</button>
-                      <button type="button" class="btn-secondary !px-4 !py-2" (click)="analyze(video.id)" [disabled]="busy() || jobsLoading() || hasRunningJob()">Relancer l’analyse</button>
+                      <button type="button" class="btn-secondary btn-sm" (click)="calibrating.set(true)" [disabled]="busy() || hasRunningJob() || !playback()">{{ video.calibration ? 'Ajuster le terrain' : 'Repérer le terrain' }}</button>
+                      <button type="button" class="btn-secondary btn-sm" (click)="analyze(video.id)" [disabled]="busy() || jobsLoading() || hasRunningJob()">Relancer l’analyse</button>
                     }
-                    @if (canDelete()) { <button type="button" class="btn-secondary !px-4 !py-2 !text-rose-700" (click)="deleteVideo(video.id)" [disabled]="busy()">Supprimer</button> }
+                    @if (canDelete()) { <button type="button" class="btn-danger btn-sm" (click)="deleteVideo(video.id)" [disabled]="busy()">Supprimer</button> }
                   </div>
                 </div>
               }
@@ -135,11 +137,11 @@ type Group = 'ALL' | 'A' | 'B' | 'OTHER';
               <div class="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
                 <section class="min-w-0">
                   <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-                    <h2 class="font-display text-2xl font-bold">{{ runReports().length }} joueurs suivis</h2>
+                    <h2 class="section-title">{{ runReports().length }} joueurs suivis</h2>
                     @if (runs().length > 1) {
                       <label class="flex items-center gap-2 text-sm">Analyse du
-                        <select class="input-field !w-auto !py-1.5" [ngModel]="jobId()" (ngModelChange)="chosenJob.set($event); reportId.set('')">
-                          @for (run of runs(); track run.jobId) { <option [value]="run.jobId">{{ run.completedAt | date:'dd/MM/yyyy HH:mm' }}</option> }
+                        <select class="input-field !w-auto" [ngModel]="jobId()" (ngModelChange)="chosenJob.set($event); reportId.set('')">
+                          @for (run of runs(); track run.jobId) { <option [value]="run.jobId">{{ run.completedAt | date:'d MMM yyyy, HH:mm' }}</option> }
                         </select>
                       </label>
                     }
@@ -156,13 +158,13 @@ type Group = 'ALL' | 'A' | 'B' | 'OTHER';
                       }
                     </div>
                   }
-                  <ul class="divide-y divide-night-900/10 overflow-hidden rounded-2xl bg-white shadow-card">
+                  <ul class="divide-y divide-night-900/10 overflow-hidden rounded-xl border border-night-900/10 bg-white">
                     @for (report of visibleReports(); track report.id) {
                       <li><button type="button" class="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-mist" [class.bg-amber-50]="reportId() === report.id" [attr.aria-pressed]="reportId() === report.id" (click)="selectReport(report.id)">
                         @if (report.stats.thumbnail) { <img class="h-12 w-12 shrink-0 rounded-lg object-cover" [src]="'data:image/jpeg;base64,' + report.stats.thumbnail" alt="" /> }
                         <span class="min-w-0 flex-1">
                           <span class="block truncate text-sm font-semibold">{{ report.stats.playerName }}</span>
-                          <span class="text-xs" [class.text-[#8a5200]]="!report.identificationValidated" [class.text-night-900]="report.identificationValidated">{{ report.reviewedByCoach ? 'Publié' : report.identificationValidated ? 'Prêt à publier' : 'À identifier' }}</span>
+                          <span class="text-xs" [class.text-amber-700]="!report.identificationValidated" [class.text-night-900]="report.identificationValidated">{{ report.reviewedByCoach ? 'Publié' : report.identificationValidated ? 'Prêt à publier' : 'À identifier' }}</span>
                         </span>
                         @if (report.stats.distanceKm !== null) {
                           <span class="shrink-0 text-right text-sm tabular-nums">
@@ -174,7 +176,7 @@ type Group = 'ALL' | 'A' | 'B' | 'OTHER';
                     }
                   </ul>
                 </section>
-                <aside class="rounded-2xl bg-white p-5 shadow-card xl:sticky xl:top-4" aria-label="Rapport du joueur">
+                <aside class="rounded-xl border border-night-900/10 bg-white p-5 xl:sticky xl:top-4" aria-label="Rapport du joueur">
                   @if (selectedReport(); as report) {
                     <sfa-player-report [report]="report" [players]="players()" [taken]="taken()" [canReview]="canReview()" [canCalibrate]="canUpload()" [busy]="busy()"
                       (identify)="identify(report, $event)" (publish)="review($event)" (export)="exportReport($event.id)" (calibrate)="calibrating.set(true)" />
@@ -187,7 +189,7 @@ type Group = 'ALL' | 'A' | 'B' | 'OTHER';
           </div>
         } @else if (!loading()) {
           <div class="card">
-            <h2 class="font-display text-2xl font-bold">Aucune vidéo pour cette équipe</h2>
+            <h2 class="section-title">Aucune vidéo pour cette équipe</h2>
             <p class="mt-1 max-w-prose text-sm text-night-900/75">Importez un match ou un entraînement : chaque joueur visible sera suivi, puis vous indiquerez qui il est.</p>
           </div>
         }
@@ -195,8 +197,8 @@ type Group = 'ALL' | 'A' | 'B' | 'OTHER';
     } @else {
       <div class="grid items-start gap-6 lg:grid-cols-[15rem_minmax(0,40rem)]">
         <nav aria-label="Rapports">
-          <label class="block text-sm font-semibold">Joueur
-            <select class="input-field mt-1 !py-2" [ngModel]="scopeId()" (ngModelChange)="changeScope($event)">
+          <label class="field">Joueur
+            <select class="input-field" [ngModel]="scopeId()" (ngModelChange)="changeScope($event)">
               <option value="" disabled>Choisir un joueur</option>
               @for (player of players(); track player.id) { <option [value]="player.id">{{ player.firstName }} {{ player.lastName }}</option> }
             </select>
@@ -204,7 +206,7 @@ type Group = 'ALL' | 'A' | 'B' | 'OTHER';
           <ul class="mt-4 grid gap-1">
             @for (report of reports(); track report.id) {
               <li><button type="button" class="w-full rounded-xl px-3 py-2.5 text-left hover:bg-white" [class.bg-white]="selectedReport()?.id === report.id" [attr.aria-current]="selectedReport()?.id === report.id" (click)="selectReport(report.id)">
-                <span class="block text-sm font-semibold">{{ report.matchLabel }}</span><span class="text-xs text-night-900/70">{{ report.completedAt | date:'dd/MM/yyyy' }}</span>
+                <span class="block text-sm font-semibold">{{ report.matchLabel }}</span><span class="text-xs text-night-900/70">{{ report.completedAt | date:'d MMM yyyy' }}</span>
               </button></li>
             }
           </ul>

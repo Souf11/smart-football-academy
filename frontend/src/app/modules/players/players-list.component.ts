@@ -10,6 +10,9 @@ import { PlayerService } from '../../core/services/player.service';
 import { TeamService } from '../../core/services/team.service';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { AvatarComponent } from '../../shared/ui/avatar/avatar.component';
+import { NoticeComponent } from '../../shared/ui/notice/notice.component';
+import { LoadingComponent } from '../../shared/ui/loading/loading.component';
+import { StatusPillComponent } from '../../shared/ui/status-pill/status-pill.component';
 import { PageHeaderComponent } from '../../shared/ui/page-header/page-header.component';
 import { GuardianInput, PlayerFormComponent } from './player-form.component';
 
@@ -18,7 +21,7 @@ const PAGE_SIZE = 15;
 @Component({
   selector: 'sfa-players-list',
   standalone: true,
-  imports: [FormsModule, RouterLink, IconComponent, AvatarComponent, PageHeaderComponent, PlayerFormComponent],
+  imports: [FormsModule, RouterLink, IconComponent, AvatarComponent, PageHeaderComponent, PlayerFormComponent, NoticeComponent, LoadingComponent, StatusPillComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <sfa-page-header title="Joueurs">
@@ -28,40 +31,36 @@ const PAGE_SIZE = 15;
         </button>
       }
     </sfa-page-header>
-    @if (error(); as message) {
-      <p class="mb-4 text-sm text-red-700" role="alert">{{ message }}</p>
-    }
+    <sfa-notice [message]="error()" />
     @if (draft(); as player) {
       <section class="card mb-5">
-        <h2 class="text-lg font-semibold">{{ canCreate ? 'Nouveau joueur' : 'Préinscription' }}</h2>
+        <h2 class="section-title">{{ canCreate ? 'Nouveau joueur' : 'Préinscription' }}</h2>
         <sfa-player-form [draft]="player" [teams]="teamApi.teams()" [guardian]="canCreate ? undefined : guardian"
           [saving]="saving()" (save)="save(player)" (cancel)="draft.set(null)" />
       </section>
     }
-    <section class="card">
-      <div class="flex flex-wrap items-end gap-3">
-        <label class="min-w-48 flex-1 text-sm">Rechercher
-          <input class="input-field mt-1" type="search" placeholder="Nom ou prénom" [ngModel]="query()" (ngModelChange)="query.set($event); page.set(1)" />
+    <section class="panel">
+      <div class="flex flex-wrap items-end gap-3 border-b p-5">
+        <label class="field min-w-48 flex-1">Rechercher
+          <input class="input-field" type="search" placeholder="Nom ou prénom" [ngModel]="query()" (ngModelChange)="query.set($event); page.set(1)" />
         </label>
-        <label class="text-sm">Catégorie
-          <select class="input-field mt-1" [ngModel]="category()" (ngModelChange)="category.set($event); page.set(1)">
+        <label class="field">Catégorie
+          <select class="input-field" [ngModel]="category()" (ngModelChange)="category.set($event); page.set(1)">
             <option value="">Toutes</option>
             @for (value of categories(); track value) { <option [value]="value">{{ value }}</option> }
           </select>
         </label>
-        <label class="text-sm">Poste
-          <select class="input-field mt-1" [ngModel]="position()" (ngModelChange)="position.set($event); page.set(1)">
+        <label class="field">Poste
+          <select class="input-field" [ngModel]="position()" (ngModelChange)="position.set($event); page.set(1)">
             <option value="">Tous</option>
             @for (value of positions; track value) { <option [value]="value">{{ value }}</option> }
           </select>
         </label>
         @if (selectedTeam(); as id) {
-          <label class="text-sm">Équipe
-            <div class="mt-1 flex items-center gap-2">
-              <span>{{ teamApi.get(id)?.name ?? 'Équipe sélectionnée' }}</span>
-              <a routerLink="/joueurs" class="btn-secondary">Effacer</a>
-            </div>
-          </label>
+          <span class="flex h-10 items-center gap-1 rounded-lg bg-pitch-100 pl-3 text-sm font-semibold text-pitch-700">
+            {{ teamApi.get(id)?.name ?? 'Équipe sélectionnée' }}
+            <a routerLink="/joueurs" class="flex h-10 w-9 items-center justify-center rounded-lg hover:bg-pitch/10" aria-label="Effacer le filtre d’équipe" title="Effacer"><sfa-icon name="x" [size]="16" /></a>
+          </span>
         }
         @if (filtered().length) {
           <button type="button" class="btn-secondary" (click)="export()">
@@ -69,44 +68,44 @@ const PAGE_SIZE = 15;
           </button>
         }
       </div>
-      <div class="mt-5 overflow-x-auto">
-        <table class="w-full min-w-[600px] text-left text-sm">
+      @if (loading()) { <div class="p-5"><sfa-loading label="Chargement des joueurs…" [rows]="8" /></div> }
+      @else if (!rows().length) { <p class="empty">Aucun joueur à afficher.</p> }
+      @else {
+        <table class="data-table">
           <thead>
-            <tr class="border-b border-night-900/10 text-night-900/60">
-              <th class="py-3">Joueur</th><th>Poste</th><th>Pied fort</th><th>Dossier</th><th></th>
+            <tr>
+              <th>Joueur</th><th class="hidden sm:table-cell">N°</th><th class="hidden md:table-cell">Poste</th>
+              <th class="hidden lg:table-cell">Pied fort</th><th>Dossier</th><th class="w-10"><span class="sr-only">Fiche</span></th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-night-900/10">
+          <tbody>
             @for (player of rows(); track player.id) {
-              <tr>
-                <td class="py-3">
+              <tr class="relative">
+                <td>
                   <div class="flex items-center gap-3">
-                    <sfa-avatar [initials]="player.initials" [size]="36" />
-                    <div>
-                      <p class="font-semibold">{{ player.firstName }} {{ player.lastName }}</p>
-                      <p class="text-xs text-night-900/60">{{ player.category }} · n° {{ player.jerseyNumber }}</p>
+                    <sfa-avatar class="hidden sm:block" [initials]="player.initials" [size]="32" />
+                    <div class="min-w-0">
+                      <a [routerLink]="['/joueurs', player.id]" class="font-semibold after:absolute after:inset-0">{{ player.firstName }} {{ player.lastName }}</a>
+                      <p class="text-xs text-night-900/70">{{ player.category }}<span class="md:hidden">, {{ player.position }}</span></p>
                     </div>
                   </div>
                 </td>
-                <td>{{ player.position }}</td>
-                <td>{{ player.foot }}</td>
-                <td>{{ dossierLabels[player.dossierStatus] }}</td>
-                <td class="text-right"><a [routerLink]="['/joueurs', player.id]" class="font-semibold text-pitch">Fiche</a></td>
+                <td class="hidden tabular-nums sm:table-cell">{{ player.jerseyNumber }}</td>
+                <td class="hidden md:table-cell">{{ player.position }}</td>
+                <td class="hidden lg:table-cell">{{ player.foot }}</td>
+                <td><sfa-status-pill class="[&_.pill]:whitespace-normal [&_.pill]:rounded-xl" [label]="dossierLabels[player.dossierStatus]" [tone]="player.dossierStatus === 'complet' ? 'success' : 'warning'" /></td>
+                <td class="text-night-900/50"><sfa-icon class="flex justify-end" name="chevron-right" [size]="18" /></td>
               </tr>
-            } @empty {
-              <tr><td colspan="5" class="py-6 text-center text-night-900/60">
-                {{ loading() ? 'Chargement des joueurs…' : 'Aucun joueur à afficher.' }}
-              </td></tr>
             }
           </tbody>
         </table>
-      </div>
+      }
       @if (pageCount() > 1) {
-        <div class="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
-          <p>{{ currentPage() }} / {{ pageCount() }} · {{ filtered().length }} joueurs</p>
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3 text-sm">
+          <p class="tabular-nums text-night-900/70">Page {{ currentPage() }} sur {{ pageCount() }}, {{ filtered().length }} joueurs</p>
           <div class="flex gap-2">
-            <button type="button" class="btn-secondary" [disabled]="currentPage() === 1" (click)="page.set(currentPage()-1)">Précédent</button>
-            <button type="button" class="btn-secondary" [disabled]="currentPage() === pageCount()" (click)="page.set(currentPage()+1)">Suivant</button>
+            <button type="button" class="btn-secondary btn-sm" [disabled]="currentPage() === 1" (click)="page.set(currentPage()-1)">Précédent</button>
+            <button type="button" class="btn-secondary btn-sm" [disabled]="currentPage() === pageCount()" (click)="page.set(currentPage()+1)">Suivant</button>
           </div>
         </div>
       }

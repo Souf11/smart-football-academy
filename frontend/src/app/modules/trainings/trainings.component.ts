@@ -12,6 +12,10 @@ import { AuthService } from '../../core/services/auth.service';
 import { AttendanceEntry, AttendanceStatus, SessionStatus, TrainingSession } from '../../core/models/training.model';
 import { downloadFile, localDate, localDateTime, requestError } from '../../core/api/feature-api';
 import { MatchFixture } from '../../core/models/match.model';
+import { NoticeComponent } from '../../shared/ui/notice/notice.component';
+import { LoadingComponent } from '../../shared/ui/loading/loading.component';
+import { StatusPillComponent, PillTone } from '../../shared/ui/status-pill/status-pill.component';
+import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { PageHeaderComponent } from '../../shared/ui/page-header/page-header.component';
 
 const ATTENDANCE_LABELS: Record<AttendanceStatus, string> = {
@@ -20,6 +24,12 @@ const ATTENDANCE_LABELS: Record<AttendanceStatus, string> = {
 
 const SESSION_LABELS: Record<SessionStatus, string> = {
   SCHEDULED: 'Planifiée', COMPLETED: 'Terminée', CANCELLED: 'Annulée',
+};
+
+const SESSION_TONES: Record<SessionStatus, PillTone> = { SCHEDULED: 'info', COMPLETED: 'success', CANCELLED: 'neutral' };
+const ATTENDANCE_TONES: Record<AttendanceStatus, PillTone> = { PRESENT: 'success', ABSENT: 'danger', LATE: 'warning', INJURED: 'neutral' };
+const ATTENDANCE_COLOURS: Record<AttendanceStatus, string> = {
+  PRESENT: 'bg-pitch text-white', ABSENT: 'bg-rose-700 text-white', LATE: 'bg-amber text-night-900', INJURED: 'bg-night-900 text-white',
 };
 
 function shiftDay(date: Date, by: number): Date {
@@ -31,40 +41,40 @@ function shiftDay(date: Date, by: number): Date {
 @Component({
   selector: 'sfa-trainings',
   standalone: true,
-  imports: [DatePipe, FormsModule, PageHeaderComponent, RouterLink],
+  imports: [DatePipe, FormsModule, PageHeaderComponent, RouterLink, NoticeComponent, LoadingComponent, StatusPillComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <sfa-page-header title="Entraînements">
       @if (canEdit()) {
         <button type="button" class="btn-primary" [disabled]="!teamId() || loading() || busy()" (click)="openNew()">
-          Nouvelle séance
+          <sfa-icon name="plus" [size]="16" /> Nouvelle séance
         </button>
       }
     </sfa-page-header>
 
-    <div class="mb-4 flex flex-wrap items-end gap-3">
-      <label class="text-sm font-semibold">Équipe
-        <select class="input-field mt-1 min-w-48" [ngModel]="teamId()" (ngModelChange)="chooseTeam($event)">
+    <div class="toolbar justify-between">
+      <label class="field">Équipe
+        <select class="input-field min-w-48" [ngModel]="teamId()" (ngModelChange)="chooseTeam($event)">
           <option value="" disabled>Choisir une équipe</option>
           @for (team of teams.teams(); track team.id) {
             <option [value]="team.id">{{ team.name }}</option>
           }
         </select>
       </label>
-      <div class="ml-auto flex items-center gap-2">
-        <button type="button" class="btn-secondary" aria-label="Semaine précédente" (click)="shiftWeek(-7)">‹</button>
-        <span class="text-sm">{{ weekStart() | date:'dd/MM' }} – {{ weekEnd() | date:'dd/MM/yyyy' }}</span>
-        <button type="button" class="btn-secondary" aria-label="Semaine suivante" (click)="shiftWeek(7)">›</button>
+      <div class="flex items-center gap-1">
+        <button type="button" class="btn-secondary btn-icon" aria-label="Semaine précédente" (click)="shiftWeek(-7)"><sfa-icon name="chevron-left" [size]="18" /></button>
+        <span class="min-w-44 text-center text-sm font-semibold tabular-nums">{{ weekStart() | date:'d MMM' }} – {{ weekEnd() | date:'d MMM yyyy' }}</span>
+        <button type="button" class="btn-secondary btn-icon" aria-label="Semaine suivante" (click)="shiftWeek(7)"><sfa-icon name="chevron-right" [size]="18" /></button>
       </div>
     </div>
 
-    @if (error()) { <p class="mb-4 text-sm text-rose-700" role="alert">{{ error() }}</p> }
+    <sfa-notice [message]="error()" />
     @if (createOpen()) {
       <form class="card mb-4 grid gap-3 sm:grid-cols-2" #newSession="ngForm" (ngSubmit)="create()">
-        <label class="text-sm font-semibold">Titre<input class="input-field mt-1" name="title" [(ngModel)]="draft.title" maxlength="160" required /></label>
-        <label class="text-sm font-semibold">Lieu<input class="input-field mt-1" name="location" [(ngModel)]="draft.location" maxlength="200" required /></label>
-        <label class="text-sm font-semibold">Début<input class="input-field mt-1" type="datetime-local" name="startsAt" [(ngModel)]="draft.startsAt" required /></label>
-        <label class="text-sm font-semibold">Fin<input class="input-field mt-1" type="datetime-local" name="endsAt" [(ngModel)]="draft.endsAt" required /></label>
+        <label class="field">Titre<input class="input-field" name="title" [(ngModel)]="draft.title" maxlength="160" required /></label>
+        <label class="field">Lieu<input class="input-field" name="location" [(ngModel)]="draft.location" maxlength="200" required /></label>
+        <label class="field">Début<input class="input-field" type="datetime-local" name="startsAt" [(ngModel)]="draft.startsAt" required /></label>
+        <label class="field">Fin<input class="input-field" type="datetime-local" name="endsAt" [(ngModel)]="draft.endsAt" required /></label>
         <div class="flex flex-wrap gap-2">
           <button class="btn-primary" [disabled]="newSession.invalid || busy() || loading()" type="submit">{{ editing() ? 'Enregistrer la séance' : 'Créer la séance' }}</button>
           <button class="btn-secondary" [disabled]="busy()" type="button" (click)="createOpen.set(false)">Fermer</button>
@@ -72,33 +82,41 @@ function shiftDay(date: Date, by: number): Date {
       </form>
     }
 
-    <section class="card" aria-label="Calendrier hebdomadaire">
-      @if (loading()) { <p role="status" class="text-sm text-night-900/60">Chargement des séances…</p> }
-      @else if (!teamId()) { <p class="text-sm text-night-900/60">Aucune équipe disponible.</p> }
+    <section class="panel" aria-label="Calendrier hebdomadaire">
+      @if (loading() || teamsLoading()) { <div class="p-5"><sfa-loading label="Chargement des séances…" /></div> }
+      @else if (!teamId()) { <p class="empty">Aucune équipe disponible.</p> }
       @else {
-        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-7">
+        <div class="divide-y lg:grid lg:min-h-48 lg:grid-cols-7 lg:divide-x lg:divide-y-0">
           @for (day of days(); track day.key) {
-            <div>
-              <p class="mb-2 border-b pb-2 text-sm font-semibold">{{ day.date | date:'EEE dd/MM' }}</p>
-              @for (session of sessionsByDay().get(day.key) ?? []; track session.id) {
-                <button class="mb-2 block w-full rounded-lg border p-2 text-left text-xs" type="button"
-                        [class.border-pitch]="selectedId() === session.id"
-                        [attr.aria-pressed]="selectedId() === session.id" (click)="selectSession(session.id)">
-                  <strong>{{ session.startsAt | date:'HH:mm' }} · {{ session.title }}</strong>
-                  <span class="block">{{ session.location }}</span>
-                  <span>{{ sessionLabels[session.status] }}</span>
-                </button>
-              }
-              @for (match of matchesByDay().get(day.key) ?? []; track match.id) {
-                <a class="mb-2 block rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs" routerLink="/matchs"
-                   [queryParams]="{ teamId: match.teamId, matchId: match.id, year: dateYear(match.startsAt) }">
-                  <strong>{{ match.startsAt | date:'HH:mm' }} · {{ match.homeTeam }} – {{ match.awayTeam }}</strong>
-                  <span class="block">{{ match.venue }}</span>
-                </a>
-              }
-              @if (!sessionsByDay().get(day.key)?.length && !matchesByDay().get(day.key)?.length) {
-                <p class="text-xs text-night-900/55">Aucune activité</p>
-              }
+            <div class="flex min-w-0 gap-3 px-4 py-3 lg:block lg:p-0">
+              <h2 class="flex w-14 shrink-0 flex-col font-sans text-sm font-medium tracking-normal lg:mb-2 lg:w-auto lg:flex-row lg:items-center lg:justify-between lg:border-b lg:bg-mist/60 lg:px-3 lg:py-2"
+                [attr.aria-current]="day.key === today ? 'date' : null">
+                <span class="text-night-900/70">{{ day.date | date:'EEE' }}</span>
+                <span class="flex h-7 w-7 items-center justify-center rounded-full tabular-nums" [class]="day.key === today ? 'bg-pitch font-semibold text-white' : ''">{{ day.date | date:'d' }}</span>
+              </h2>
+              <div class="min-w-0 flex-1 space-y-2 lg:px-2 lg:pb-3">
+                @for (session of sessionsByDay().get(day.key) ?? []; track session.id) {
+                  <button class="block w-full rounded-lg border px-2.5 py-2 text-left text-sm leading-snug transition-colors" type="button"
+                          [class]="selectedId() === session.id ? 'border-pitch bg-pitch-50 ring-1 ring-pitch' : 'hover:border-night-900/35 hover:bg-mist'"
+                          [attr.aria-pressed]="selectedId() === session.id" (click)="selectSession(session.id)">
+                    <span class="block text-xs tabular-nums text-night-900/70">{{ session.startsAt | date:'HH:mm' }}</span>
+                    <span class="block break-words font-semibold" [class.line-through]="session.status === 'CANCELLED'">{{ session.title }}</span>
+                    <span class="block text-xs text-night-900/70">{{ session.location }}</span>
+                    @if (session.status !== 'SCHEDULED') { <sfa-status-pill class="mt-1.5 block" [label]="sessionLabels[session.status]" [tone]="sessionTones[session.status]" /> }
+                  </button>
+                }
+                @for (match of matchesByDay().get(day.key) ?? []; track match.id) {
+                  <a class="block rounded-lg bg-amber-100 px-2.5 py-2 text-sm leading-snug transition-colors hover:bg-amber-200" routerLink="/matchs"
+                     [queryParams]="{ teamId: match.teamId, matchId: match.id, year: dateYear(match.startsAt) }">
+                    <span class="block text-xs tabular-nums">Match, {{ match.startsAt | date:'HH:mm' }}</span>
+                    <span class="block break-words font-semibold">{{ match.homeTeam }} – {{ match.awayTeam }}</span>
+                    <span class="block text-xs">{{ match.venue }}</span>
+                  </a>
+                }
+                @if (!sessionsByDay().get(day.key)?.length && !matchesByDay().get(day.key)?.length) {
+                  <p class="py-1 text-sm text-night-900/70 lg:sr-only">Aucune activité</p>
+                }
+              </div>
             </div>
           }
         </div>
@@ -106,46 +124,52 @@ function shiftDay(date: Date, by: number): Date {
     </section>
 
     @if (selectedSession(); as session) {
-      <section class="card mt-4">
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <section class="panel mt-5">
+        <div class="panel-head !py-4">
           <div>
-            <h2 class="font-display text-xl font-bold">{{ session.title }}</h2>
-            <p class="text-sm text-night-900/65">{{ session.startsAt | date:'dd/MM/yyyy HH:mm' }} · {{ session.location }} · {{ sessionLabels[session.status] }}</p>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h2 class="section-title">{{ session.title }}</h2>
+              <sfa-status-pill [label]="sessionLabels[session.status]" [tone]="sessionTones[session.status]" />
+            </div>
+            <p class="muted mt-0.5">{{ session.startsAt | date:'EEEE d MMMM, HH:mm' }} – {{ session.endsAt | date:'HH:mm' }}, {{ session.location }}</p>
           </div>
           <div class="flex flex-wrap gap-2">
             @if (canReadAllAttendance()) {
-              <button type="button" class="btn-secondary" [disabled]="busy()" (click)="exportAttendance(session.id)">Exporter les présences</button>
+              <button type="button" class="btn-secondary btn-sm" [disabled]="busy()" (click)="exportAttendance(session.id)"><sfa-icon name="download" [size]="16" /> Exporter les présences</button>
             }
             @if (canEdit() && session.status === 'SCHEDULED') {
-              <button type="button" class="btn-secondary" [disabled]="busy()" (click)="openEdit(session)">Modifier</button>
-              <button type="button" class="btn-secondary" [disabled]="busy()" (click)="setStatus(session, 'COMPLETED')">Terminer</button>
-              <button type="button" class="btn-secondary" [disabled]="busy()" (click)="setStatus(session, 'CANCELLED')">Annuler la séance</button>
+              <button type="button" class="btn-secondary btn-sm" [disabled]="busy()" (click)="openEdit(session)">Modifier</button>
+              <button type="button" class="btn-danger btn-sm" [disabled]="busy()" (click)="setStatus(session, 'CANCELLED')">Annuler la séance</button>
+              <button type="button" class="btn-primary btn-sm" [disabled]="busy()" (click)="setStatus(session, 'COMPLETED')">Terminer</button>
             }
           </div>
         </div>
 
-        <h3 class="mb-2 font-semibold">Présences</h3>
-        @if (attendanceLoading()) { <p role="status" class="text-sm text-night-900/60">Chargement des présences…</p> }
+        <div class="flex flex-wrap items-baseline justify-between gap-2 px-5 pb-2 pt-4">
+          <h3 class="section-title !text-lg">Présences</h3>
+          @if (roster().length) { <p class="muted tabular-nums">{{ markedCount() }} sur {{ roster().length }} renseignées</p> }
+        </div>
+        @if (attendanceLoading()) { <div class="px-5 pb-5"><sfa-loading label="Chargement des présences…" /></div> }
         @else {
-          <div class="divide-y">
+          <ul class="divide-y">
             @for (player of roster(); track player.id) {
-              <label class="flex items-center justify-between gap-4 py-2 text-sm">
-                {{ player.name }}
+              <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-2 text-sm">
+                <span class="font-medium">{{ player.name }}</span>
                 @if (canEdit() && session.status === 'SCHEDULED') {
-                  <select class="input-field max-w-48" [ngModel]="player.record?.status ?? ''"
-                          (ngModelChange)="markAttendance(session.id, player.id, $event, player.record)"
-                          [disabled]="attendanceBusy().has(player.id)">
-                    <option value="" disabled>Non renseigné</option>
+                  <span class="flex w-full gap-1 rounded-lg bg-mist p-1 sm:w-auto" role="group" [attr.aria-label]="'Présence de ' + player.name">
                     @for (status of attendanceStatuses; track status) {
-                      <option [value]="status">{{ attendanceLabels[status] }}</option>
+                      <button type="button" class="h-9 flex-1 whitespace-nowrap rounded-md px-2 text-[13px] font-semibold transition-colors disabled:opacity-60 sm:h-8 sm:px-3"
+                        [class]="player.record?.status === status ? attendanceColours[status] : 'text-night-900/75 hover:bg-white'"
+                        [attr.aria-pressed]="player.record?.status === status" [disabled]="attendanceBusy().has(player.id)"
+                        (click)="player.record?.status !== status && markAttendance(session.id, player.id, status, player.record)">{{ attendanceLabels[status] }}</button>
                     }
-                  </select>
-                } @else {
-                  <span>{{ player.record ? attendanceLabels[player.record.status] : 'Non renseigné' }}</span>
-                }
-              </label>
-            } @empty { <p class="text-sm text-night-900/60">Aucune présence à afficher.</p> }
-          </div>
+                  </span>
+                } @else if (player.record) {
+                  <sfa-status-pill [label]="attendanceLabels[player.record.status]" [tone]="attendanceTones[player.record.status]" />
+                } @else { <span class="text-night-900/70">Non renseigné</span> }
+              </li>
+            } @empty { <li class="empty">Aucune présence à afficher.</li> }
+          </ul>
         }
       </section>
     }
@@ -159,6 +183,7 @@ export class TrainingsComponent {
   private readonly destroyRef = inject(DestroyRef);
   readonly teams = inject(TeamService);
   readonly error = signal('');
+  readonly teamsLoading = signal(true);
   readonly loading = signal(false);
   readonly busy = signal(false);
   readonly createOpen = signal(false);
@@ -170,11 +195,16 @@ export class TrainingsComponent {
   readonly attendanceStatuses = Object.keys(ATTENDANCE_LABELS) as AttendanceStatus[];
   readonly attendanceLabels = ATTENDANCE_LABELS;
   readonly sessionLabels = SESSION_LABELS;
+  readonly sessionTones = SESSION_TONES;
+  readonly attendanceTones = ATTENDANCE_TONES;
+  readonly attendanceColours = ATTENDANCE_COLOURS;
+  readonly today = localDate();
   readonly canEdit = computed(() => this.hasRole('technical_director', 'coach'));
   readonly canReadAllAttendance = computed(() => this.hasRole('admin', 'technical_director', 'coach', 'medical'));
   readonly sessions = signal<TrainingSession[]>([]);
   readonly matches = signal<MatchFixture[]>([]);
   readonly roster = signal<{ id: string; name: string; record?: AttendanceEntry }[]>([]);
+  readonly markedCount = computed(() => this.roster().filter((player) => player.record).length);
   readonly weekStart = signal(shiftDay(new Date(`${localDate()}T00:00:00`), -((new Date().getDay() + 6) % 7)));
   readonly weekEnd = computed(() => shiftDay(this.weekStart(), 6));
   readonly days = computed(() => Array.from({ length: 7 }, (_, index) => {
@@ -203,7 +233,7 @@ export class TrainingsComponent {
   draft = { title: '', location: '', startsAt: '', endsAt: '' };
 
   constructor() {
-    this.teams.list().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.teams.list().pipe(finalize(() => this.teamsLoading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (teams) => this.teamId.set(teams[0]?.id ?? ''),
       error: (error) => this.error.set(requestError(error, 'Impossible de charger les équipes.')),
     });

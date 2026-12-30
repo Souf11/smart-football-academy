@@ -4,12 +4,12 @@
   <p class="mb-3 text-sm text-rose-700" role="alert">{{ playerError() }}</p>
   <button type="button" class="btn-secondary" (click)="loadPlayers()">Réessayer</button>
 } @else if (loadingPlayers()) {
-  <p class="text-sm" role="status">Chargement des joueurs…</p>
+  <div class="card"><sfa-loading label="Chargement des joueurs…" /></div>
 } @else if (!players().length) {
-  <p class="text-sm">Aucun joueur accessible.</p>
+  <p class="panel empty">Aucun joueur accessible.</p>
 } @else {
-  <label class="mb-5 block max-w-md text-sm font-semibold">Joueur
-    <select class="input-field mt-1" [ngModel]="player()?.id ?? ''" [disabled]="busy()"
+  <label class="field mb-5 max-w-md">Joueur
+    <select class="input-field" [ngModel]="player()?.id ?? ''" [disabled]="busy()"
             (ngModelChange)="selectPlayer($event)">
       <option value="" disabled>Choisir un joueur</option>
       @for (item of players(); track item.id) {
@@ -17,25 +17,26 @@
       }
     </select>
   </label>
+  @if (!player()) { <p class="panel empty">Choisissez un joueur pour consulter sa disponibilité et son suivi.</p> }
 }
 
 @if (player(); as selected) {
-  @if (mutationError()) { <p class="mb-3 text-sm text-rose-700" role="alert">{{ mutationError() }}</p> }
-  @if (notice()) { <p class="mb-3 text-sm text-pitch" role="status">{{ notice() }}</p> }
+  <sfa-notice [message]="mutationError()" />
+  <sfa-notice tone="success" [message]="notice()" />
 
-  <section class="card mb-4" aria-labelledby="availability-heading">
-    <h2 class="mb-2 text-xl font-bold" id="availability-heading">Disponibilité sportive</h2>
-    @if (loadingAvailability()) { <p class="text-sm" role="status">Chargement…</p> }
+  <section class="card mb-5" aria-labelledby="availability-heading">
+    <h2 class="section-title mb-2" id="availability-heading">Disponibilité sportive</h2>
+    @if (loadingAvailability()) { <sfa-loading label="Chargement…" /> }
     @else if (availabilityError()) { <p class="text-sm text-rose-700" role="alert">{{ availabilityError() }}</p> }
     @else {
       @if (availability(); as assessment) {
-        <p class="text-sm">{{ availabilityLabels[assessment.status] }} · {{ assessment.updatedAt | date:'dd/MM/yyyy' }}</p>
+        <p class="flex flex-wrap items-center gap-3 text-sm"><sfa-status-pill [label]="availabilityLabels[assessment.status]" [tone]="availabilityTones[assessment.status]" /><span class="text-night-900/70">Mis à jour le {{ assessment.updatedAt | date:'d MMMM yyyy' }}</span></p>
       } @else { <p class="text-sm">Aucune disponibilité renseignée.</p> }
 
       @if (canWrite() && selected.teamId) {
-        <form class="mt-3 flex flex-wrap items-end gap-3" (ngSubmit)="saveAvailability(selected)">
-          <label class="text-sm font-semibold">Statut
-            <select class="input-field mt-1" name="availability" [(ngModel)]="availabilityChoice" [disabled]="busy()" required>
+        <form class="mt-4 flex flex-wrap items-end gap-3" (ngSubmit)="saveAvailability(selected)">
+          <label class="field">Statut
+            <select class="input-field" name="availability" [(ngModel)]="availabilityChoice" [disabled]="busy()" required>
               <option value="" disabled>Choisir un statut</option>
               @for (status of availabilityStatuses; track status) {
                 <option [value]="status">{{ availabilityLabels[status] }}</option>
@@ -52,15 +53,15 @@
 
   @if (canReadClinical()) {
     <section class="card" aria-label="Dossier médical">
-      <nav class="mb-4 flex flex-wrap gap-3 border-b border-night-900/10" aria-label="Dossier médical">
+      <nav class="-mt-1 mb-5 flex gap-5 overflow-x-auto border-b" aria-label="Dossier médical">
         @for (tab of sections(); track tab.key) {
-          <button type="button" class="border-b-2 border-transparent px-2 pb-2 text-sm font-semibold"
-                  [class.!border-pitch]="section() === tab.key" [attr.aria-pressed]="section() === tab.key"
+          <button type="button" class="-mb-px h-10 shrink-0 border-b-2 text-sm font-semibold transition-colors focus-visible:outline-offset-[-2px]"
+                  [class]="section() === tab.key ? 'border-pitch text-pitch-700' : 'border-transparent text-night-900/70 hover:text-night-900'" [attr.aria-pressed]="section() === tab.key"
                   [disabled]="busy()" (click)="openSection(tab.key)">{{ tab.label }}</button>
         }
       </nav>
 
-      @if (sectionLoading()) { <p class="text-sm" role="status">Chargement du dossier…</p> }
+      @if (sectionLoading()) { <sfa-loading label="Chargement du dossier…" /> }
       @else if (sectionError()) {
         <p class="text-sm text-rose-700" role="alert">{{ sectionError() }}</p>
         <button type="button" class="btn-secondary mt-2" (click)="loadPage(pageNumber())">Réessayer</button>
@@ -71,31 +72,31 @@
               <button type="button" class="btn-primary mb-3" [disabled]="busy()" (click)="editInjury()">Ajouter une blessure</button>
             }
             @if (injuryDraft; as draft) {
-              <form class="mb-4 grid gap-3 border-b pb-4 sm:grid-cols-2" #injuryForm="ngForm" (ngSubmit)="saveInjury(selected)">
-                <label class="text-sm font-semibold">Date de la blessure
-                  <input class="input-field mt-1" type="date" name="injuredOn" [(ngModel)]="draft.injuredOn" [max]="today" required />
+              <form class="mb-4 grid gap-3 border-b pb-5 sm:grid-cols-2" #injuryForm="ngForm" (ngSubmit)="saveInjury(selected)">
+                <label class="field">Date de la blessure
+                  <input class="input-field" type="date" name="injuredOn" [(ngModel)]="draft.injuredOn" [max]="today" required />
                 </label>
-                <label class="text-sm font-semibold">Statut
-                  <select class="input-field mt-1" name="injuryStatus" [(ngModel)]="draft.status" required>
+                <label class="field">Statut
+                  <select class="input-field" name="injuryStatus" [(ngModel)]="draft.status" required>
                     @for (status of injuryStatuses; track status) { <option [value]="status">{{ injuryLabels[status] }}</option> }
                   </select>
                 </label>
-                <label class="text-sm font-semibold">Retour prévu
-                  <input class="input-field mt-1" type="date" name="expectedReturnOn" [(ngModel)]="draft.expectedReturnOn" [min]="draft.injuredOn" />
+                <label class="field">Retour prévu
+                  <input class="input-field" type="date" name="expectedReturnOn" [(ngModel)]="draft.expectedReturnOn" [min]="draft.injuredOn" />
                 </label>
                 @if (draft.status === 'RESOLVED') {
-                  <label class="text-sm font-semibold">Date de clôture
-                    <input class="input-field mt-1" type="date" name="resolvedOn" [(ngModel)]="draft.resolvedOn" [min]="draft.injuredOn" [max]="today" required />
+                  <label class="field">Date de clôture
+                    <input class="input-field" type="date" name="resolvedOn" [(ngModel)]="draft.resolvedOn" [min]="draft.injuredOn" [max]="today" required />
                   </label>
                 }
-                <label class="text-sm font-semibold sm:col-span-2">Diagnostic
-                  <textarea class="input-field mt-1" name="diagnosis" rows="2" maxlength="10000" [(ngModel)]="draft.diagnosis" required></textarea>
+                <label class="field  sm:col-span-2">Diagnostic
+                  <textarea class="input-field" name="diagnosis" rows="2" maxlength="10000" [(ngModel)]="draft.diagnosis" required></textarea>
                 </label>
-                <label class="text-sm font-semibold">Traitement
-                  <textarea class="input-field mt-1" name="treatment" rows="2" maxlength="10000" [(ngModel)]="draft.treatment"></textarea>
+                <label class="field">Traitement
+                  <textarea class="input-field" name="treatment" rows="2" maxlength="10000" [(ngModel)]="draft.treatment"></textarea>
                 </label>
-                <label class="text-sm font-semibold">Protocole de reprise
-                  <textarea class="input-field mt-1" name="returnProtocol" rows="2" maxlength="10000" [(ngModel)]="draft.returnProtocol"></textarea>
+                <label class="field">Protocole de reprise
+                  <textarea class="input-field" name="returnProtocol" rows="2" maxlength="10000" [(ngModel)]="draft.returnProtocol"></textarea>
                 </label>
                 <div class="flex flex-wrap gap-2 sm:col-span-2">
                   <button type="submit" class="btn-primary" [disabled]="busy() || injuryForm.invalid || !draft.diagnosis.trim()">Enregistrer la blessure</button>
@@ -106,38 +107,38 @@
             <ul class="divide-y divide-night-900/10">
               @for (injury of injuries(); track injury.id) {
                 <li class="py-3 text-sm">
-                  <p><strong>{{ injury.injuredOn | date:'dd/MM/yyyy' }}</strong> · {{ injuryLabels[injury.status] }}</p>
-                  <dl class="mt-1 break-words">
-                    <dt class="font-semibold">Diagnostic</dt><dd class="whitespace-pre-wrap">{{ injury.diagnosis }}</dd>
+                  <p class="flex flex-wrap items-center gap-3"><strong class="font-semibold">{{ injury.injuredOn | date:'d MMMM yyyy' }}</strong><sfa-status-pill [label]="injuryLabels[injury.status]" [tone]="injuryTones[injury.status]" /></p>
+                  <dl class="mt-3 grid gap-x-8 gap-y-3 break-words sm:grid-cols-2">
+                    <div><dt class="text-night-900/70">Diagnostic</dt><dd class="whitespace-pre-wrap">{{ injury.diagnosis }}</dd></div>
                     @if (injury.treatment) {
-                      <dt class="mt-1 font-semibold">Traitement</dt><dd class="whitespace-pre-wrap">{{ injury.treatment }}</dd>
+                      <div><dt class="text-night-900/70">Traitement</dt><dd class="whitespace-pre-wrap">{{ injury.treatment }}</dd></div>
                     }
                     @if (injury.returnProtocol) {
-                      <dt class="mt-1 font-semibold">Protocole de reprise</dt><dd class="whitespace-pre-wrap">{{ injury.returnProtocol }}</dd>
+                      <div><dt class="text-night-900/70">Protocole de reprise</dt><dd class="whitespace-pre-wrap">{{ injury.returnProtocol }}</dd></div>
                     }
                     @if (injury.expectedReturnOn) {
-                      <dt class="mt-1 font-semibold">Retour prévu</dt><dd>{{ injury.expectedReturnOn | date:'dd/MM/yyyy' }}</dd>
+                      <div><dt class="text-night-900/70">Retour prévu</dt><dd>{{ injury.expectedReturnOn | date:'d MMMM yyyy' }}</dd></div>
                     }
                     @if (injury.resolvedOn) {
-                      <dt class="mt-1 font-semibold">Clôture</dt><dd>{{ injury.resolvedOn | date:'dd/MM/yyyy' }}</dd>
+                      <div><dt class="text-night-900/70">Clôture</dt><dd>{{ injury.resolvedOn | date:'d MMMM yyyy' }}</dd></div>
                     }
                   </dl>
                   @if (canWrite()) {
-                    <div class="mt-2 flex flex-wrap items-center gap-2">
+                    <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
                       @if (deleteId() === injury.id) {
                         <span>Supprimer cette blessure du dossier ?</span>
-                        <button type="button" class="btn-secondary" [disabled]="busy()" (click)="deleteInjury(selected, injury.id)">Confirmer</button>
-                        <button type="button" class="btn-secondary" [disabled]="busy()" (click)="deleteId.set('')">Annuler</button>
+                        <button type="button" class="btn-danger btn-sm" [disabled]="busy()" (click)="deleteInjury(selected, injury.id)">Confirmer</button>
+                        <button type="button" class="btn-secondary btn-sm" [disabled]="busy()" (click)="deleteId.set('')">Annuler</button>
                       } @else {
                         @if (selected.teamId) {
-                          <button type="button" class="btn-ghost" [disabled]="busy() || !!injuryDraft" (click)="editInjury(injury)">Modifier</button>
+                          <button type="button" class="btn-link" [disabled]="busy() || !!injuryDraft" (click)="editInjury(injury)">Modifier</button>
                         }
-                        <button type="button" class="btn-ghost" [disabled]="busy() || !!injuryDraft" (click)="deleteId.set(injury.id)">Supprimer</button>
+                        <button type="button" class="btn-link-danger" [disabled]="busy() || !!injuryDraft" (click)="deleteId.set(injury.id)">Supprimer</button>
                       }
                     </div>
                   }
                 </li>
-              } @empty { <li class="text-sm">Aucune blessure enregistrée.</li> }
+              } @empty { <li class="empty">Aucune blessure enregistrée.</li> }
             </ul>
           }
           @case ('loads') {
@@ -145,12 +146,12 @@
               <button type="button" class="btn-primary mb-3" [disabled]="busy()" (click)="startLoad(selected)">Ajouter une charge</button>
             }
             @if (loadDraft; as draft) {
-              <form #loadForm="ngForm" class="mb-4 grid gap-3 border-b pb-4 sm:grid-cols-2" (ngSubmit)="saveLoad(selected)">
-                <label class="text-sm font-semibold">Date de la séance
-                  <input class="input-field mt-1" name="trainedOn" type="date" [ngModel]="draft.trainedOn" (ngModelChange)="selectLoadDate(selected, $event)" [max]="today" required />
+              <form #loadForm="ngForm" class="mb-4 grid gap-3 border-b pb-5 sm:grid-cols-2" (ngSubmit)="saveLoad(selected)">
+                <label class="field">Date de la séance
+                  <input class="input-field" name="trainedOn" type="date" [ngModel]="draft.trainedOn" (ngModelChange)="selectLoadDate(selected, $event)" [max]="today" required />
                 </label>
-                <label class="text-sm font-semibold">Séance terminée
-                  <select class="input-field mt-1" name="sessionId" [(ngModel)]="draft.sessionId" required>
+                <label class="field">Séance terminée
+                  <select class="input-field" name="sessionId" [(ngModel)]="draft.sessionId" required>
                     <option value="" disabled>Choisir une séance</option>
                     @for (session of trainingSessions(); track session.id) { <option [value]="session.id">{{ session.title }}</option> }
                   </select>
@@ -158,11 +159,11 @@
                 @if (trainingLoading()) { <p class="text-sm sm:col-span-2" role="status">Chargement des séances…</p> }
                 @else if (trainingError()) { <p class="text-sm text-rose-700 sm:col-span-2" role="alert">{{ trainingError() }}</p> }
                 @else if (draft.trainedOn && !trainingSessions().length) { <p class="text-sm sm:col-span-2">Aucune séance terminée ce jour-là.</p> }
-                <label class="text-sm font-semibold">Durée en minutes
-                  <input class="input-field mt-1" name="duration" type="number" min="1" max="1440" [(ngModel)]="draft.durationMinutes" required />
+                <label class="field">Durée en minutes
+                  <input class="input-field" name="duration" type="number" min="1" max="1440" [(ngModel)]="draft.durationMinutes" required />
                 </label>
-                <label class="text-sm font-semibold">Effort perçu (0 à 10)
-                  <input class="input-field mt-1" name="exertion" type="number" min="0" max="10" [(ngModel)]="draft.perceivedExertion" required />
+                <label class="field">Effort perçu (0 à 10)
+                  <input class="input-field" name="exertion" type="number" min="0" max="10" [(ngModel)]="draft.perceivedExertion" required />
                 </label>
                 <div class="flex flex-wrap gap-2 sm:col-span-2">
                   <button type="submit" class="btn-primary" [disabled]="busy() || loadForm.invalid || !draft.sessionId">Enregistrer la charge</button>
@@ -170,21 +171,26 @@
                 </div>
               </form>
             }
-            <ul class="divide-y divide-night-900/10">
-              @for (load of loads(); track load.id) {
-                <li class="py-3 text-sm">
-                  <strong>{{ load.trainedOn | date:'dd/MM/yyyy' }}</strong> · {{ load.durationMinutes }} min · Effort {{ load.perceivedExertion }}/10 · Charge {{ load.sessionRpeLoad }}
-                </li>
-              } @empty { <li class="text-sm">Aucune charge enregistrée.</li> }
-            </ul>
+            @if (loads().length) {
+              <div class="-mx-5 overflow-x-auto border-t">
+                <table class="data-table">
+                  <thead><tr><th>Date</th><th class="text-right">Durée</th><th class="text-right">Effort</th><th class="text-right">Charge</th></tr></thead>
+                  <tbody>
+                    @for (load of loads(); track load.id) {
+                      <tr class="tabular-nums"><td class="font-semibold">{{ load.trainedOn | date:'d MMM yyyy' }}</td><td class="text-right">{{ load.durationMinutes }} min</td><td class="text-right">{{ load.perceivedExertion }}/10</td><td class="text-right">{{ load.sessionRpeLoad }}</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else { <p class="empty">Aucune charge enregistrée.</p> }
           }
           @case ('audit') {
             <ul class="divide-y divide-night-900/10">
               @for (entry of audit(); track entry.id) {
                 <li class="break-words py-3 text-sm">
-                  <strong>{{ entry.occurredAt | date:'dd/MM/yyyy HH:mm' }}</strong> · {{ entry.action }} · {{ entry.actor }}
+                  <span class="flex flex-wrap gap-x-4 gap-y-1"><span class="w-40 tabular-nums text-night-900/70">{{ entry.occurredAt | date:'d MMM yyyy, HH:mm' }}</span><strong class="font-semibold">{{ entry.action }}</strong><span>{{ entry.actor }}</span></span>
                 </li>
-              } @empty { <li class="text-sm">Aucune entrée dans le journal.</li> }
+              } @empty { <li class="empty">Aucune entrée dans le journal.</li> }
             </ul>
           }
         }

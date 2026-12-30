@@ -9,6 +9,10 @@ import { Player } from '../../core/models/player.model';
 import { AuthService } from '../../core/services/auth.service';
 import { PaymentService } from '../../core/services/payment.service';
 import { PlayerService } from '../../core/services/player.service';
+import { NoticeComponent } from '../../shared/ui/notice/notice.component';
+import { LoadingComponent } from '../../shared/ui/loading/loading.component';
+import { StatusPillComponent, PillTone } from '../../shared/ui/status-pill/status-pill.component';
+import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { PageHeaderComponent } from '../../shared/ui/page-header/page-header.component';
 import { PaymentElement, loadPaymentLibrary } from './youcan-pay';
 
@@ -16,71 +20,73 @@ const STATUSES: Record<PaymentStatus, string> = {
   PAID: 'Payée', PENDING: 'En attente', OVERDUE: 'En retard', CANCELLED: 'Annulée',
 };
 
+const TONES: Record<PaymentStatus, PillTone> = { PAID: 'success', PENDING: 'warning', OVERDUE: 'danger', CANCELLED: 'neutral' };
+
 const MODES: Record<PaymentMode, string> = { CASH: 'Espèces', BANK_TRANSFER: 'Virement', YOUCANPAY: 'YouCan Pay' };
 
 @Component({
   selector: 'sfa-payments',
   standalone: true,
-  imports: [DecimalPipe, FormsModule, PageHeaderComponent],
+  imports: [DecimalPipe, FormsModule, PageHeaderComponent, NoticeComponent, LoadingComponent, StatusPillComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <sfa-page-header title="Paiements">
-      <button type="button" class="btn-secondary" [disabled]="busy() || (!isAdmin() && !playerId())" (click)="export()">Exporter Excel</button>
+      <button type="button" class="btn-secondary" [disabled]="busy() || (!isAdmin() && !playerId())" (click)="export()"><sfa-icon name="download" [size]="16" /> Exporter Excel</button>
       @if (isAdmin()) {
-        <button type="button" class="btn-primary" [disabled]="!players().length" (click)="createOpen.set(!createOpen())">
+        <button type="button" [class]="createOpen() ? 'btn-secondary' : 'btn-primary'" [disabled]="!players().length" (click)="createOpen.set(!createOpen())">
           {{ createOpen() ? 'Fermer' : 'Créer une cotisation' }}
         </button>
       }
     </sfa-page-header>
 
-    <div class="mb-4 flex flex-wrap items-end gap-3">
-      <label class="text-sm font-semibold">Joueur
-        <select class="input-field mt-1 min-w-48" [ngModel]="playerId()" (ngModelChange)="changePlayer($event)" [disabled]="busy()">
+    <div class="toolbar">
+      <label class="field">Joueur
+        <select class="input-field min-w-48" [ngModel]="playerId()" (ngModelChange)="changePlayer($event)" [disabled]="busy()">
           @if (isAdmin()) { <option value="">Tous les joueurs</option> }
           @if (!isAdmin() && !players().length) { <option value="">Aucun joueur associé</option> }
           @for (player of players(); track player.id) { <option [value]="player.id">{{ player.firstName }} {{ player.lastName }}</option> }
         </select>
       </label>
-      <label class="text-sm font-semibold">Statut
-        <select class="input-field mt-1" [ngModel]="filter()" (ngModelChange)="filter.set($event)">
+      <label class="field">Statut
+        <select class="input-field" [ngModel]="filter()" (ngModelChange)="filter.set($event)">
           <option value="">Tous les statuts</option>
           @for (status of statusOptions; track status) { <option [value]="status">{{ labels[status] }}</option> }
         </select>
       </label>
-      <button type="button" class="btn-secondary ml-auto" [disabled]="busy() || loading()" (click)="refresh()">Actualiser</button>
+      <button type="button" class="btn-secondary ml-auto" [disabled]="busy() || loading()" (click)="refresh()"><sfa-icon name="refresh" [size]="16" /> Actualiser</button>
     </div>
 
-    @if (error()) { <p class="mb-4 text-sm text-rose-700" role="alert">{{ error() }}</p> }
-    @if (notice()) { <p class="mb-4 text-sm text-pitch-700" role="status">{{ notice() }}</p> }
+    <sfa-notice [message]="error()" />
+    <sfa-notice tone="success" [message]="notice()" />
 
     @if (createOpen() && isAdmin()) {
       <form class="card mb-4 grid gap-3 sm:grid-cols-2" #invoiceForm="ngForm" (ngSubmit)="create()">
-        <label class="text-sm font-semibold">Joueur
-          <select class="input-field mt-1" name="invoicePlayer" [(ngModel)]="draft.playerId" required>
+        <label class="field">Joueur
+          <select class="input-field" name="invoicePlayer" [(ngModel)]="draft.playerId" required>
             <option value="">Choisir un joueur</option>
             @for (player of players(); track player.id) { <option [value]="player.id">{{ player.firstName }} {{ player.lastName }}</option> }
           </select>
         </label>
-        <label class="text-sm font-semibold">Libellé<input class="input-field mt-1" name="label" maxlength="200" [(ngModel)]="draft.planLabel" required /></label>
-        <label class="text-sm font-semibold">Montant (MAD)<input class="input-field mt-1" type="number" name="amount" min="0.01" max="9999999999.99" step="0.01" [(ngModel)]="draft.amount" required /></label>
-        <label class="text-sm font-semibold">Échéance<input class="input-field mt-1" type="date" name="date" [(ngModel)]="draft.dueDate" required /></label>
-        <label class="text-sm font-semibold">E-mail du destinataire (facultatif)<input class="input-field mt-1" type="email" email name="email" [(ngModel)]="draft.email" maxlength="254" /></label>
+        <label class="field">Libellé<input class="input-field" name="label" maxlength="200" [(ngModel)]="draft.planLabel" required /></label>
+        <label class="field">Montant (MAD)<input class="input-field" type="number" name="amount" min="0.01" max="9999999999.99" step="0.01" [(ngModel)]="draft.amount" required /></label>
+        <label class="field">Échéance<input class="input-field" type="date" name="date" [(ngModel)]="draft.dueDate" required /></label>
+        <label class="field">E-mail du destinataire (facultatif)<input class="input-field" type="email" email name="email" [(ngModel)]="draft.email" maxlength="254" /></label>
         <button class="btn-primary self-end justify-self-start" type="submit" [disabled]="busy() || invoiceForm.invalid">Créer la cotisation</button>
       </form>
     }
 
     @if (settling(); as payment) {
       <form class="card mb-4" #settlementForm="ngForm" (ngSubmit)="settle(payment)">
-        <h2 class="font-display text-xl font-bold">Enregistrer le règlement</h2>
-        <p class="my-2 text-sm">{{ playerName(payment.playerId) }} · {{ payment.planLabel }} · {{ payment.amount | number:'1.2-2' }} {{ payment.currency }}</p>
+        <h2 class="section-title">Enregistrer le règlement</h2>
+        <p class="my-2 text-sm">{{ playerName(payment.playerId) }}, {{ payment.planLabel }} : {{ payment.amount | number:'1.2-2' }} {{ payment.currency }}</p>
         <div class="flex flex-wrap items-end gap-3">
-          <label class="text-sm font-semibold">Mode
-            <select class="input-field mt-1" name="mode" [(ngModel)]="settlementMode">
+          <label class="field">Mode
+            <select class="input-field" name="mode" [(ngModel)]="settlementMode">
               <option value="CASH">Espèces</option><option value="BANK_TRANSFER">Virement</option>
             </select>
           </label>
-          <label class="text-sm font-semibold">Référence
-            <input class="input-field mt-1" name="reference" maxlength="120" [(ngModel)]="settlementReference" required />
+          <label class="field">Référence
+            <input class="input-field" name="reference" maxlength="120" [(ngModel)]="settlementReference" required />
           </label>
           <button class="btn-primary" type="submit" [disabled]="busy() || settlementForm.invalid">Enregistrer</button>
           <button class="btn-secondary" type="button" [disabled]="busy()" (click)="settling.set(null)">Fermer</button>
@@ -89,7 +95,7 @@ const MODES: Record<PaymentMode, string> = { CASH: 'Espèces', BANK_TRANSFER: 'V
     }
 
     <section class="card mb-4" [hidden]="!checkoutId()">
-      <h2 class="mb-3 font-display text-xl font-bold">Paiement par carte</h2>
+      <h2 class="mb-3 section-title">Paiement par carte</h2>
       @if (sandbox()) { <p class="mb-2 text-sm">Mode test YouCan Pay</p> }
       @if (busy() && !cardReady()) { <p class="mb-2 text-sm" role="status">Chargement du formulaire…</p> }
       <div #cardContainer></div>
@@ -100,47 +106,59 @@ const MODES: Record<PaymentMode, string> = { CASH: 'Espèces', BANK_TRANSFER: 'V
     </section>
 
     @if (summary(); as totals) {
-      <dl class="card mb-4 grid gap-4 sm:grid-cols-3">
-        <div><dt class="text-sm text-night-900/65">Encaissé</dt><dd class="text-xl font-bold">{{ totals.collected | number:'1.2-2' }} {{ totals.currency }}</dd></div>
-        <div><dt class="text-sm text-night-900/65">En attente</dt><dd class="text-xl font-bold">{{ totals.pending | number:'1.2-2' }} {{ totals.currency }}</dd></div>
-        <div><dt class="text-sm text-night-900/65">En retard</dt><dd class="text-xl font-bold">{{ totals.overdue | number:'1.2-2' }} {{ totals.currency }}</dd></div>
+      <dl class="panel mb-5 flex flex-wrap gap-px !bg-night-900/10">
+        <div class="stat"><dt class="stat-label">Encaissé</dt><dd class="text-xl font-semibold tabular-nums">{{ totals.collected | number:'1.2-2' }} {{ totals.currency }}</dd></div>
+        <div class="stat"><dt class="stat-label">En attente</dt><dd class="text-xl font-semibold tabular-nums">{{ totals.pending | number:'1.2-2' }} {{ totals.currency }}</dd></div>
+        <div class="stat"><dt class="stat-label">En retard</dt><dd class="text-xl font-semibold tabular-nums" [class.text-rose-700]="totals.overdue > 0">{{ totals.overdue | number:'1.2-2' }} {{ totals.currency }}</dd></div>
       </dl>
     }
 
-    <div class="card overflow-x-auto">
-      @if (loading()) { <p class="text-sm text-night-900/65" role="status">Chargement des cotisations…</p> }
+    <section class="panel">
+      @if (loading()) { <div class="p-5"><sfa-loading label="Chargement des cotisations…" [rows]="6" /></div> }
+      @else if (!filteredRows().length) { <p class="empty">Aucune cotisation à afficher.</p> }
       @else {
-        <table class="w-full min-w-[720px] text-sm">
-          <thead><tr class="border-b text-left">
-            <th class="pb-2">Joueur</th><th class="pb-2">Cotisation</th><th class="pb-2">Échéance</th>
-            <th class="pb-2">Montant</th><th class="pb-2">Mode</th><th class="pb-2">Statut</th><th class="pb-2">Actions</th>
-          </tr></thead>
-          <tbody class="divide-y">
-            @for (payment of filteredRows(); track payment.id) {
-              <tr>
-                <td class="py-3 font-semibold">{{ playerName(payment.playerId) }}</td>
-                <td>{{ payment.planLabel }}</td><td>{{ dateLabel(payment.dueDate) }}</td>
-                <td>{{ payment.amount | number:'1.2-2' }} {{ payment.currency }}</td>
-                <td>{{ payment.mode ? modes[payment.mode] : '—' }}</td><td>{{ labels[payment.status] }}</td>
-                <td>
-                  @if (payment.status === 'PAID') {
-                    <button type="button" class="font-semibold text-pitch" [disabled]="busy()" (click)="receipt(payment)">Reçu PDF</button>
-                  } @else if (payment.status !== 'CANCELLED') {
-                    @if (isAdmin()) {
-                      <button type="button" class="mr-3 font-semibold text-pitch" [disabled]="busy()" (click)="openSettlement(payment)">Enregistrer</button>
-                      <button type="button" class="mr-3 text-rose-700" [disabled]="busy()" (click)="cancel(payment.id)">Annuler</button>
-                    }
-                    <button type="button" class="font-semibold text-pitch" [disabled]="busy() || !!checkoutId()" (click)="openCard(payment.id)">Payer par carte</button>
-                  }
-                </td>
-              </tr>
-            } @empty {
-              <tr><td colspan="7" class="py-5 text-night-900/65">Aucune cotisation à afficher.</td></tr>
-            }
-          </tbody>
-        </table>
+        <div class="overflow-x-auto">
+          <table class="data-table">
+            <thead><tr>
+              <th>Joueur</th><th class="hidden lg:table-cell">Cotisation</th><th class="hidden sm:table-cell">Échéance</th>
+              <th class="hidden text-right sm:table-cell">Montant</th><th class="hidden xl:table-cell">Mode</th><th class="hidden sm:table-cell">Statut</th><th><span class="sr-only">Actions</span></th>
+            </tr></thead>
+            <tbody>
+              @for (payment of filteredRows(); track payment.id) {
+                <tr>
+                  <td>
+                    <span class="font-semibold">{{ playerName(payment.playerId) }}</span>
+                    <span class="block text-xs text-night-900/70 lg:hidden">{{ payment.planLabel }}<span class="sm:hidden">, {{ dateLabel(payment.dueDate) }}</span></span>
+                    <span class="mt-1 flex flex-wrap items-center gap-2 tabular-nums sm:hidden">{{ payment.amount | number:'1.2-2' }} {{ payment.currency }}
+                      <sfa-status-pill [label]="labels[payment.status]" [tone]="tones[payment.status]" /></span>
+                  </td>
+                  <td class="hidden lg:table-cell">{{ payment.planLabel }}</td>
+                  <td class="hidden whitespace-nowrap tabular-nums sm:table-cell">{{ dateLabel(payment.dueDate) }}</td>
+                  <td class="hidden whitespace-nowrap text-right font-medium sm:table-cell tabular-nums">{{ payment.amount | number:'1.2-2' }} {{ payment.currency }}</td>
+                  <td class="hidden xl:table-cell">{{ payment.mode ? modes[payment.mode] : '—' }}</td>
+                  <td class="hidden sm:table-cell"><sfa-status-pill [label]="labels[payment.status]" [tone]="tones[payment.status]" /></td>
+                  <td>
+                    <span class="flex flex-col items-end gap-x-4 gap-y-2 md:flex-row md:justify-end">
+                      @if (payment.status === 'PAID') {
+                        <button type="button" class="btn-link" [disabled]="busy()" (click)="receipt(payment)">Reçu PDF</button>
+                      } @else if (payment.status !== 'CANCELLED') {
+                        @if (isAdmin()) {
+                          <button type="button" class="btn-link" [disabled]="busy()" (click)="openSettlement(payment)">Enregistrer</button>
+                        }
+                        <button type="button" class="btn-link" [disabled]="busy() || !!checkoutId()" (click)="openCard(payment.id)">Payer par carte</button>
+                        @if (isAdmin()) {
+                          <button type="button" class="btn-link-danger" [disabled]="busy()" (click)="cancel(payment.id)">Annuler</button>
+                        }
+                      }
+                    </span>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       }
-    </div>
+    </section>
   `,
 })
 export class PaymentsComponent {
@@ -170,6 +188,7 @@ export class PaymentsComponent {
   readonly cardReady = signal(false);
   readonly statusOptions = Object.keys(STATUSES) as PaymentStatus[];
   readonly labels = STATUSES;
+  readonly tones = TONES;
   readonly modes = MODES;
   readonly dateLabel = shortDate;
   readonly isAdmin = computed(() => this.auth.currentUser()?.roles.includes('admin') ?? false);

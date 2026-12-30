@@ -17,8 +17,8 @@ const CORNERS = ['en haut à gauche', 'en haut à droite', 'en bas à droite', '
       c’est ce qui permet de mesurer les distances et les vitesses.
     </p>
     <div class="mb-3 flex flex-wrap items-end gap-3">
-      <label class="text-sm font-semibold">Zone visible
-        <select class="input-field mt-1 !py-2" name="area" [ngModel]="area()" (ngModelChange)="area.set($event)">
+      <label class="field">Zone visible
+        <select class="input-field" name="area" [ngModel]="area()" (ngModelChange)="area.set($event)">
           <option value="FULL">Terrain entier</option>
           <option value="LEFT_HALF">Moitié gauche</option>
           <option value="RIGHT_HALF">Moitié droite</option>
@@ -26,11 +26,11 @@ const CORNERS = ['en haut à gauche', 'en haut à droite', 'en bas à droite', '
           <option value="RIGHT_BOX">Surface de réparation droite</option>
         </select>
       </label>
-      <label class="text-sm font-semibold">Longueur du terrain (m)
-        <input class="input-field mt-1 !py-2" type="number" name="length" min="40" max="130" [ngModel]="length()" (ngModelChange)="length.set($event)" />
+      <label class="field">Longueur du terrain (m)
+        <input class="input-field" type="number" name="length" min="40" max="130" [ngModel]="length()" (ngModelChange)="length.set($event)" />
       </label>
-      <label class="text-sm font-semibold">Largeur (m)
-        <input class="input-field mt-1 !py-2" type="number" name="width" min="25" max="100" [ngModel]="breadth()" (ngModelChange)="breadth.set($event)" />
+      <label class="field">Largeur (m)
+        <input class="input-field" type="number" name="width" min="25" max="100" [ngModel]="breadth()" (ngModelChange)="breadth.set($event)" />
       </label>
     </div>
 

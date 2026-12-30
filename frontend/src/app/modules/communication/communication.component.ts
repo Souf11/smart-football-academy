@@ -9,6 +9,10 @@ import { Announcement, AnnouncementChannel, InboxMessage, NotificationContact } 
 import { AuthService } from '../../core/services/auth.service';
 import { CommunicationService } from '../../core/services/communication.service';
 import { TeamService } from '../../core/services/team.service';
+import { NoticeComponent } from '../../shared/ui/notice/notice.component';
+import { LoadingComponent } from '../../shared/ui/loading/loading.component';
+import { StatusPillComponent, PillTone } from '../../shared/ui/status-pill/status-pill.component';
+import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { PageHeaderComponent } from '../../shared/ui/page-header/page-header.component';
 
 const LABELS: Record<AnnouncementChannel, string> = {
@@ -19,111 +23,126 @@ const DELIVERY_STATUS = {
   FAILED: 'Échec', SKIPPED: 'Ignoré', UNSUPPORTED: 'Indisponible',
 };
 
+const DELIVERY_TONES: Record<keyof typeof DELIVERY_STATUS, PillTone> = {
+  PENDING: 'neutral', RETRY: 'warning', DELIVERED: 'success', FAILED: 'danger', SKIPPED: 'neutral', UNSUPPORTED: 'warning',
+};
+
 @Component({
   selector: 'sfa-communication',
   standalone: true,
-  imports: [DatePipe, FormsModule, PageHeaderComponent, RouterLink],
+  imports: [DatePipe, FormsModule, PageHeaderComponent, RouterLink, NoticeComponent, LoadingComponent, StatusPillComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <sfa-page-header title="Communication">
-      <button class="btn-secondary" type="button" (click)="loadInbox()" [disabled]="inboxLoading()">Actualiser</button>
+      <button class="btn-secondary" type="button" (click)="loadInbox()" [disabled]="inboxLoading()"><sfa-icon name="refresh" [size]="16" /> Actualiser</button>
+      @if (canAnnounce() || canMessage()) {
+        <button [class]="composeOpen() ? 'btn-secondary' : 'btn-primary'" type="button" [disabled]="!teamId()" [attr.aria-expanded]="composeOpen()" (click)="composeOpen.set(!composeOpen())">
+          @if (composeOpen()) { Fermer } @else { <ng-container><sfa-icon name="plus" [size]="16" /> Nouveau message</ng-container> }
+        </button>
+      }
     </sfa-page-header>
 
-    @if (error()) { <p class="mb-4 text-sm text-rose-700" role="alert">{{ error() }}</p> }
-    @if (notice()) { <p class="mb-4 text-sm text-pitch-700" role="status">{{ notice() }}</p> }
+    <sfa-notice [message]="error()" />
+    <sfa-notice tone="success" [message]="notice()" />
 
-    <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
-      <label class="text-sm font-semibold">Équipe
-        <select class="input-field mt-1 min-w-48" [ngModel]="teamId()" (ngModelChange)="setTeam($event)">
+    <div class="toolbar justify-between">
+      <label class="field">Équipe
+        <select class="input-field min-w-48" [ngModel]="teamId()" (ngModelChange)="setTeam($event)">
           <option value="" disabled>Choisir une équipe</option>
           @for (team of teams.teams(); track team.id) { <option [value]="team.id">{{ team.name }}</option> }
         </select>
       </label>
-      <a routerLink="/parametres" fragment="sec-notifications" class="text-sm font-semibold text-pitch-700">Préférences de notification</a>
+      <a routerLink="/parametres" fragment="sec-notifications" class="btn-link">Préférences de notification</a>
     </div>
 
-    @if (teamId() && (canAnnounce() || canMessage())) {
-      <form class="card mb-4 space-y-3" #composer="ngForm" (ngSubmit)="send()">
-        <h2 class="font-display text-xl font-bold">Nouveau message</h2>
+    @if (composeOpen() && teamId() && (canAnnounce() || canMessage())) {
+      <form class="card mb-5 space-y-4" #composer="ngForm" (ngSubmit)="send()">
+        <h2 class="section-title">Nouveau message</h2>
         @if (canAnnounce() && canMessage()) {
-          <label class="block max-w-xs text-sm font-semibold">Type
-            <select class="input-field mt-1" name="kind" [ngModel]="kind()" (ngModelChange)="setKind($event)">
+          <label class="field max-w-xs ">Type
+            <select class="input-field" name="kind" [ngModel]="kind()" (ngModelChange)="setKind($event)">
               <option value="announcement">Annonce d’équipe</option><option value="direct">Message direct</option>
             </select>
           </label>
         }
         @if (kind() === 'announcement') {
-          <fieldset class="flex flex-wrap gap-4 text-sm">
-            <legend class="mb-2 font-semibold">Canaux</legend>
+          <fieldset class="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+            <legend class="mb-2 font-medium text-night-900/80">Canaux</legend>
             @for (channel of channels; track channel) {
-              <label class="flex items-center gap-2"><input type="checkbox" [name]="channel" [(ngModel)]="selectedChannels[channel]" /> {{ labels[channel] }}</label>
+              <label class="check"><input type="checkbox" [name]="channel" [(ngModel)]="selectedChannels[channel]" /> {{ labels[channel] }}</label>
             }
           </fieldset>
         } @else {
-          <label class="block max-w-xs text-sm font-semibold">Destinataire
-            <select class="input-field mt-1" name="recipient" [(ngModel)]="recipient" required>
+          <label class="field max-w-xs ">Destinataire
+            <select class="input-field" name="recipient" [(ngModel)]="recipient" required>
               <option value="">Choisir un contact</option>
               @for (contact of contacts(); track contact.subject) { <option [value]="contact.subject">{{ contactLabel(contact) }}</option> }
             </select>
           </label>
-          @if (!contacts().length) { <p class="text-sm text-night-900/65">Aucun contact inscrit pour cette équipe.</p> }
+          @if (!contacts().length) { <p class="text-sm text-night-900/70">Aucun contact inscrit pour cette équipe.</p> }
         }
-        <label class="block text-sm font-semibold">Objet<input class="input-field mt-1" name="subject" [(ngModel)]="subject" maxlength="160" required /></label>
-        <label class="block text-sm font-semibold">Message<textarea class="input-field mt-1" name="body" [(ngModel)]="body" rows="4" maxlength="10000" required></textarea></label>
+        <label class="field">Objet<input class="input-field" name="subject" [(ngModel)]="subject" maxlength="160" required /></label>
+        <label class="field">Message<textarea class="input-field" name="body" [(ngModel)]="body" rows="4" maxlength="10000" required></textarea></label>
         <button class="btn-primary" [disabled]="composer.invalid || busy()" type="submit">{{ busy() ? 'Envoi…' : 'Envoyer' }}</button>
       </form>
     }
 
-    <div class="grid gap-4 lg:grid-cols-2">
-      <section class="card">
-        <h2 class="mb-2 font-display text-xl font-bold">Boîte de réception</h2>
-        @if (inboxLoading()) { <p class="text-sm text-night-900/65" role="status">Chargement des messages…</p> }
+    <div class="grid items-start gap-5 lg:grid-cols-2">
+      <section class="panel">
+        <div class="panel-head"><h2 class="section-title">Boîte de réception</h2></div>
+        @if (inboxLoading()) { <div class="p-5"><sfa-loading label="Chargement des messages…" /></div> }
         @else {
-          <div class="divide-y">
+          <ul class="divide-y">
             @for (message of inbox(); track message.id) {
-              <div class="py-3">
-                <button class="flex w-full items-center justify-between gap-3 text-left text-sm" type="button" (click)="openMessage(message)" [attr.aria-expanded]="openMessageId() === message.id">
-                  <strong>{{ message.title }}{{ !message.readAt ? ' · Non lu' : '' }}</strong>
-                  <span class="shrink-0 text-night-900/65">{{ message.receivedAt | date:'dd/MM/yyyy HH:mm' }}</span>
+              <li>
+                <button class="flex w-full items-center gap-3 px-5 py-3 text-left text-sm transition-colors hover:bg-mist focus-visible:outline-offset-[-2px]" type="button" (click)="openMessage(message)" [attr.aria-expanded]="openMessageId() === message.id">
+                  <span class="h-2 w-2 shrink-0 rounded-full" [class.bg-pitch]="!message.readAt" aria-hidden="true"></span>
+                  <span class="min-w-0 flex-1 break-words" [class.font-semibold]="!message.readAt">{{ message.title }}@if (!message.readAt) { <span class="sr-only"> (non lu)</span> }</span>
+                  <span class="shrink-0 text-xs tabular-nums text-night-900/70">{{ message.receivedAt | date:'d MMM, HH:mm' }}</span>
+                  <sfa-icon class="text-night-900/50 transition-transform" [class.rotate-180]="openMessageId() === message.id" name="chevron-down" [size]="16" />
                 </button>
-                @if (openMessageId() === message.id) { <p class="mt-2 whitespace-pre-wrap text-sm">{{ message.body }}</p> }
-              </div>
-            } @empty { <p class="py-2 text-sm text-night-900/65">Aucun message reçu.</p> }
-          </div>
+                @if (openMessageId() === message.id) { <p class="whitespace-pre-wrap break-words pb-4 pl-10 pr-5 text-sm leading-relaxed">{{ message.body }}</p> }
+              </li>
+            } @empty { <li class="empty">Aucun message reçu.</li> }
+          </ul>
         }
       </section>
 
-      <section class="card">
-        <h2 class="mb-2 font-display text-xl font-bold">Annonces de l’équipe</h2>
-        @if (announcementsLoading()) { <p class="text-sm text-night-900/65" role="status">Chargement des annonces…</p> }
+      <section class="panel">
+        <div class="panel-head"><h2 class="section-title">Annonces de l’équipe</h2></div>
+        @if (announcementsLoading() || teamsLoading()) { <div class="p-5"><sfa-loading label="Chargement des annonces…" /></div> }
         @else {
           <div class="divide-y">
             @for (announcement of announcements(); track announcement.id) {
-              <article class="py-3">
-                <div class="flex items-start justify-between gap-2 text-sm">
-                  <h3 class="font-semibold">{{ announcement.title }}</h3>
-                  <span class="shrink-0 text-night-900/65">{{ announcement.createdAt | date:'dd/MM/yyyy HH:mm' }}</span>
+              <article class="px-5 py-3.5 text-sm">
+                <div class="flex items-baseline justify-between gap-3">
+                  <h3 class="font-sans font-semibold tracking-normal">{{ announcement.title }}</h3>
+                  <span class="shrink-0 text-xs tabular-nums text-night-900/70">{{ announcement.createdAt | date:'d MMM, HH:mm' }}</span>
                 </div>
-                <p class="mt-2 whitespace-pre-wrap text-sm">{{ announcement.body }}</p>
+                <p class="mt-1 whitespace-pre-wrap break-words leading-relaxed text-night-900/80">{{ announcement.body }}</p>
                 @if (canManageDelivery(announcement)) {
-                  <button type="button" class="mt-2 text-sm font-semibold text-pitch-700" [disabled]="busy()" (click)="showDeliveries(announcement.id)">
+                  <button type="button" class="btn-link mt-2" [disabled]="busy()" [attr.aria-expanded]="delivery()?.id === announcement.id" (click)="showDeliveries(announcement.id)">
                     {{ delivery()?.id === announcement.id ? 'Masquer la diffusion' : 'Voir la diffusion' }}
                   </button>
                   @if (delivery(); as details) {
                     @if (details.id === announcement.id) {
-                      <ul class="mt-2 divide-y text-sm">
+                      <ul class="mt-2 divide-y">
                         @for (item of details.deliveries; track item.id) {
-                          <li class="py-1">{{ labels[item.channel] }} · {{ deliveryStatus[item.status] }}{{ item.failureReason ? ' · ' + item.failureReason : '' }}</li>
-                        } @empty { <li class="py-1">Aucun destinataire inscrit.</li> }
+                          <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                            <span class="font-medium">{{ labels[item.channel] }}</span>
+                            @if (item.failureReason) { <span class="text-night-900/70">{{ item.failureReason }}</span> }
+                            <sfa-status-pill class="ml-auto" [label]="deliveryStatus[item.status]" [tone]="deliveryTones[item.status]" />
+                          </li>
+                        } @empty { <li class="py-2">Aucun destinataire inscrit.</li> }
                       </ul>
                       @if (canRetry(details)) {
-                        <button type="button" class="btn-secondary mt-2" [disabled]="busy()" (click)="retry(details.id)">Relancer la diffusion</button>
+                        <button type="button" class="btn-secondary btn-sm mt-2" [disabled]="busy()" (click)="retry(details.id)">Relancer la diffusion</button>
                       }
                     }
                   }
                 }
               </article>
-            } @empty { <p class="py-2 text-sm text-night-900/65">{{ teamId() ? 'Aucune annonce publiée.' : 'Aucune équipe disponible.' }}</p> }
+            } @empty { <p class="empty">{{ teamId() ? 'Aucune annonce publiée.' : 'Aucune équipe disponible.' }}</p> }
           </div>
         }
       </section>
@@ -136,8 +155,10 @@ export class CommunicationComponent {
   private readonly destroyRef = inject(DestroyRef);
   readonly teams = inject(TeamService);
   readonly error = signal('');
+  readonly teamsLoading = signal(true);
   readonly notice = signal('');
   readonly busy = signal(false);
+  readonly composeOpen = signal(false);
   readonly inboxLoading = signal(false);
   readonly announcementsLoading = signal(false);
   readonly canAnnounce = computed(() => this.auth.hasAnyRole('admin', 'technical_director', 'coach'));
@@ -153,6 +174,7 @@ export class CommunicationComponent {
   readonly channels = Object.keys(LABELS) as AnnouncementChannel[];
   readonly labels = LABELS;
   readonly deliveryStatus = DELIVERY_STATUS;
+  readonly deliveryTones = DELIVERY_TONES;
   selectedChannels: Record<AnnouncementChannel, boolean> = { IN_APP: true, EMAIL: false, PUSH: false, SMS: false, WHATSAPP: false };
   recipient = '';
   subject = '';
@@ -162,7 +184,7 @@ export class CommunicationComponent {
   private readonly inboxReload = signal(0);
 
   constructor() {
-    this.teams.list().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.teams.list().pipe(finalize(() => this.teamsLoading.set(false)), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (teams) => this.teamId.set(teams[0]?.id ?? ''),
       error: (error) => this.error.set(requestError(error, 'Impossible de charger les équipes.')),
     });
@@ -256,6 +278,7 @@ export class CommunicationComponent {
       this.subject = '';
       this.body = '';
       this.draftPayload = '';
+      this.composeOpen.set(false);
       this.loadInbox();
     });
   }

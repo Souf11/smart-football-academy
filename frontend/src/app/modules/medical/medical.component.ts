@@ -10,10 +10,15 @@ import { TrainingSession } from '../../core/models/training.model';
 import { AuthService } from '../../core/services/auth.service';
 import { PlayerService } from '../../core/services/player.service';
 import { TrainingService } from '../../core/services/training.service';
+import { NoticeComponent } from '../../shared/ui/notice/notice.component';
+import { LoadingComponent } from '../../shared/ui/loading/loading.component';
+import { StatusPillComponent, PillTone } from '../../shared/ui/status-pill/status-pill.component';
 import { PageHeaderComponent } from '../../shared/ui/page-header/page-header.component';
 
 const AVAILABILITY = { AVAILABLE: 'Disponible', LIMITED: 'Participation limitée', UNAVAILABLE: 'Indisponible' };
 const INJURY_STATUS = { ACTIVE: 'En cours', REHABILITATION: 'En rééducation', RESOLVED: 'Clôturée' };
+const AVAILABILITY_TONES: Record<keyof typeof AVAILABILITY, PillTone> = { AVAILABLE: 'success', LIMITED: 'warning', UNAVAILABLE: 'danger' };
+const INJURY_TONES: Record<keyof typeof INJURY_STATUS, PillTone> = { ACTIVE: 'danger', REHABILITATION: 'warning', RESOLVED: 'success' };
 type AvailabilityStatus = keyof typeof AVAILABILITY;
 type InjuryStatus = keyof typeof INJURY_STATUS;
 type Section = 'injuries' | 'loads' | 'audit';
@@ -60,7 +65,7 @@ const SECTIONS: { key: Section; label: string }[] = [
 @Component({
   selector: 'sfa-medical',
   standalone: true,
-  imports: [DatePipe, FormsModule, PageHeaderComponent],
+  imports: [DatePipe, FormsModule, PageHeaderComponent, NoticeComponent, LoadingComponent, StatusPillComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './medical.component.html',
 })
@@ -76,7 +81,9 @@ export class MedicalComponent implements OnInit {
   readonly today = localDate();
   readonly availabilityLabels = AVAILABILITY;
   readonly availabilityStatuses = Object.keys(AVAILABILITY) as AvailabilityStatus[];
+  readonly availabilityTones = AVAILABILITY_TONES;
   readonly injuryLabels = INJURY_STATUS;
+  readonly injuryTones = INJURY_TONES;
   readonly injuryStatuses = Object.keys(INJURY_STATUS) as InjuryStatus[];
   readonly players = signal<Player[]>([]);
   readonly player = signal<Player | null>(null);
