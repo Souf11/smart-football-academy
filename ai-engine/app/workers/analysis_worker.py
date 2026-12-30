@@ -19,7 +19,7 @@ import redis
 from app.core.config import Settings
 from app.core.storage import VideoStorageClient
 from app.models.events import AnalysisCompletedEvent, AnalysisFailedEvent, AnalysisRequestedEvent
-from app.pipelines.video_analyzer import analyze_video
+from app.pipelines.video_analyzer import AnalysisError, analyze_video
 
 logger = logging.getLogger(__name__)
 
@@ -121,16 +121,15 @@ class AnalysisWorker:
 
         try:
             if self._record_attempt(str(request.jobId)) > self._settings.max_job_attempts:
-                raise RuntimeError("Analysis was interrupted too many times")
+                raise AnalysisError("L’analyse a été interrompue trop de fois.")
             with tempfile.TemporaryDirectory(prefix="sfa-video-") as tmp_dir:
                 local_file = Path(tmp_dir) / f"{request.videoId}.mp4"
                 self._storage.download_to_file(request.objectKey, local_file)
-                players = analyze_video(
+                analysis = analyze_video(
                     video_path=local_file,
                     team_id=request.teamId,
-                    title=request.title,
-                    category=request.category,
                     settings=self._settings,
+                    calibration=request.calibration,
                 )
 
             completed = AnalysisCompletedEvent(
@@ -141,7 +140,10 @@ class AnalysisWorker:
                 teamId=request.teamId,
                 completedAt=datetime.now(timezone.utc),
                 modelVersion=self._settings.model_version,
-                players=players,
+                calibrated=analysis.calibrated,
+                videoSeconds=analysis.video_seconds,
+                analysedSeconds=analysis.analysed_seconds,
+                players=analysis.players,
             )
             self.processed_count += 1
             return ("analysis.completed", completed.model_dump(mode="json"))
@@ -156,7 +158,12 @@ class AnalysisWorker:
                 teamId=request.teamId,
                 completedAt=datetime.now(timezone.utc),
                 modelVersion=self._settings.model_version,
-                reason=str(exc)[:500],
+                # Internal errors stay in the log; the coach only sees problems with the video.
+                reason=(
+                    str(exc)[:500]
+                    if isinstance(exc, AnalysisError)
+                    else "Une erreur technique a interrompu l’analyse."
+                ),
             )
             return ("analysis.failed", failed.model_dump(mode="json"))
 

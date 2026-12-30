@@ -15,15 +15,21 @@ class PlayerReport extends TenantEntity {
     String identificationValidatedBy;
     @Column(nullable = false) int jerseyNumber;
     @Column(nullable = false, length = 200) String playerName;
-    @Column(nullable = false) double distanceKm;
-    @Column(nullable = false) int sprints;
-    @Column(nullable = false) double topSpeedKmh;
-    @Column(nullable = false) int passes;
-    @Column(nullable = false) int shots;
-    @Column(nullable = false) double teamPossessionPct;
+    Double distanceKm;
+    Integer sprints;
+    Double topSpeedKmh;
+    Integer passes;
+    Integer shots;
+    Double teamPossessionPct;
     @Column(nullable = false) double confidence;
     @Column(nullable = false, length = 100000) String heatZonesJson;
     @Column(nullable = false, length = 10000) String aiSummary;
+    Double avgSpeedKmh;
+    Double highIntensityKm;
+    Double observedSeconds;
+    @Column(length = 1) String teamGroup;
+    @Column(length = 7) String shirtColour;
+    @Column(length = 20000) String thumbnail;
     Instant reviewedAt;
     String reviewedBy;
     protected PlayerReport() {}

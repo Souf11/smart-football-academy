@@ -14,6 +14,7 @@ export interface VideoJob {
   id: string;
   videoId: string;
   status: keyof typeof JOB_LABELS;
+  error: string | null;
   createdAt: string;
 }
 
@@ -32,17 +33,20 @@ export interface VideoReport {
   completedAt: string;
   reviewedByCoach: boolean;
   identificationValidated: boolean;
+  calibrated: boolean | null;
   version: number;
   stats: {
     playerId: string;
     jerseyNumber: number;
     playerName: string;
-    distanceKm: number;
-    sprints: number;
-    topSpeedKmh: number;
-    passes: number;
-    shots: number;
-    teamPossessionPct: number;
+    /** Metrics are null when the analysis could not measure them. */
+    distanceKm: number | null;
+    sprints: number | null;
+    topSpeedKmh: number | null;
+    passes: number | null;
+    shots: number | null;
+    teamPossessionPct: number | null;
+    thumbnail: string | null;
     heatZones: HeatZone[];
     aiSummary: string;
   };

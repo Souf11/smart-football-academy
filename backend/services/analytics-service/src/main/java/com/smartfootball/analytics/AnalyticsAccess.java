@@ -10,12 +10,17 @@ public class AnalyticsAccess {
     private final AccessControl access;
     private final PlayerReportRepository reports;
     private final ReportConsentClient consent;
-    public AnalyticsAccess(AccessControl access, PlayerReportRepository reports, ReportConsentClient consent) {
-        this.access = access; this.reports = reports; this.consent = consent;
+    private final AnalysisRunRepository runs;
+    public AnalyticsAccess(AccessControl access, PlayerReportRepository reports, ReportConsentClient consent,
+                           AnalysisRunRepository runs) {
+        this.access = access; this.reports = reports; this.consent = consent; this.runs = runs;
     }
     public boolean team(UUID id) { return access.isStaff() && access.canAccessTeam(id); }
     public boolean player(UUID id) {
         return access.canAccessPlayer(id) && (!access.isFamilyOf(id) || consent.allowed(id));
+    }
+    public boolean job(UUID jobId) {
+        return runs.findByJobId(jobId).map(run -> team(run.getTeamId())).orElse(access.isAdmin());
     }
     public boolean report(UUID id) {
         return reports.findDetailedById(id).map(r -> team(r.run.getTeamId())

@@ -1,10 +1,13 @@
-"""Computer vision pipeline for extracting player tracking & pitch KPIs from video."""
+"""Turns a match video into measured, per-player results."""
 
 from __future__ import annotations
 
+import base64
 import logging
 import math
-from dataclasses import dataclass, field
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID, uuid5
 
@@ -12,245 +15,327 @@ import cv2
 import numpy as np
 
 from app.core.config import Settings
-from app.models.events import HeatZone, PlayerResult
+from app.models.events import PitchCalibration, PlayerResult
+from app.pipelines.ball import BallSighting, follow_ball, possession
+from app.pipelines.detector import Detections, PlayerDetector
+from app.pipelines.geometry import CameraMotion, apply_homography, image_to_pitch
+from app.pipelines.metrics import heat_zones, measure
+from app.pipelines.teams import split_teams, to_hex
+from app.pipelines.tracker import (
+    Observation,
+    PlayerTracker,
+    Track,
+    grass_colour,
+    shirt_colour,
+    stitch,
+)
 
 logger = logging.getLogger(__name__)
 
-# Standard FIFA pitch dimensions in meters used for rough pixel-to-meter scaling.
-PITCH_LENGTH_M = 105.0
-PITCH_WIDTH_M = 68.0
 PLAYER_NAMESPACE = UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8")
+MAX_PLAYERS = 40
+MIN_OBSERVED_S = 3.0
+MAX_TRACK_POINTS = 1500
+PITCH_MARGIN_M = 2.0
+
+Detect = Callable[[np.ndarray, "np.ndarray | None"], Detections]
+
+
+class AnalysisError(Exception):
+    """A problem with the video itself; its message is shown to the coach."""
 
 
 @dataclass
-class _TrackState:
-    track_id: int
-    last_x: float
-    last_y: float
-    distance_m: float = 0.0
-    max_speed_kmh: float = 0.0
-    sprints: int = 0
-    in_sprint: bool = False
-    positions: list[tuple[float, float]] = field(default_factory=list)
-    frames_seen: int = 1
+class VideoAnalysis:
+    """Everything measured in one video."""
+
+    players: list[PlayerResult]
+    calibrated: bool
+    video_seconds: float
+    analysed_seconds: float
 
 
-def _clamp(value: float, low: float, high: float) -> float:
-    return max(low, min(high, value))
-
-
-def _load_yolo_model(weights_path: str):
-    if not weights_path:
-        return None
-    try:
-        from ultralytics import YOLO  # type: ignore import-not-found
-
-        return YOLO(weights_path)
-    except Exception as exc:  # pragma: no cover - optional GPU dependency
-        logger.warning(
-            "Could not load YOLO weights (%s), falling back to OpenCV tracker: %s",
-            weights_path,
-            exc,
-        )
-        return None
-
-
-def _detect_centroids_opencv(
-    fg_mask: np.ndarray, width: int, height: int
-) -> list[tuple[float, float]]:
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-    cleaned = cv2.morphologyEx(fg_mask, cv2.MORPH_OPEN, kernel)
-    contours, _ = cv2.findContours(cleaned, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-
-    min_area = max(80.0, (width * height) * 0.00025)
-    max_area = (width * height) * 0.08
-    centroids: list[tuple[float, float]] = []
-    for contour in contours:
-        area = cv2.contourArea(contour)
-        if min_area <= area <= max_area:
-            x, y, w, h = cv2.boundingRect(contour)
-            centroids.append((x + w / 2.0, y + h / 2.0))
-    return centroids[:30]
-
-
-def _detect_centroids_yolo(model, frame: np.ndarray) -> list[tuple[float, float]]:
-    results = model.predict(frame, classes=[0], verbose=False)  # class 0 = person in COCO
-    centroids: list[tuple[float, float]] = []
-    for result in results:
-        if result.boxes is None:
-            continue
-        for box in result.boxes.xyxy.cpu().numpy():
-            x1, y1, x2, y2 = box[:4]
-            centroids.append((float((x1 + x2) / 2.0), float((y1 + y2) / 2.0)))
-    return centroids[:30]
-
-
-def _build_heat_zones(
-    positions: list[tuple[float, float]], width: int, height: int
-) -> list[HeatZone]:
-    if not positions or width <= 0 or height <= 0:
-        return [HeatZone(x=50.0, y=50.0, intensity=0.5)]
-
-    bins: dict[tuple[int, int], int] = {}
-    for px, py in positions:
-        gx = int(_clamp((px / width) * 10.0, 0.0, 9.99))
-        gy = int(_clamp((py / height) * 10.0, 0.0, 9.99))
-        bins[(gx, gy)] = bins.get((gx, gy), 0) + 1
-
-    max_count = max(bins.values())
-    zones = [
-        HeatZone(
-            x=round(_clamp((gx + 0.5) * 10.0, 0.0, 100.0), 2),
-            y=round(_clamp((gy + 0.5) * 10.0, 0.0, 100.0), 2),
-            intensity=round(_clamp(count / max_count, 0.05, 1.0), 3),
-        )
-        for (gx, gy), count in sorted(bins.items(), key=lambda item: item[1], reverse=True)[:40]
+def _thumbnail(frame: np.ndarray, box: np.ndarray) -> bytes:
+    x1, y1, x2, y2 = box
+    half = max(x2 - x1, y2 - y1, 16) * 0.75
+    cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+    crop = frame[
+        max(int(cy - half), 0) : int(cy + half) + 1, max(int(cx - half), 0) : int(cx + half) + 1
     ]
-    return zones
+    crop = cv2.resize(crop, (112, 112), interpolation=cv2.INTER_CUBIC)
+    return cv2.imencode(".jpg", crop, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
+
+
+class _Reader:
+    """Reads a video at a reduced frame rate."""
+
+    def __init__(self, path: Path, sample_fps: float) -> None:
+        self._capture = cv2.VideoCapture(str(path))
+        if not self._capture.isOpened():
+            raise AnalysisError("La vidéo est illisible.")
+        fps = self._capture.get(cv2.CAP_PROP_FPS)
+        self.fps = fps if fps and math.isfinite(fps) and 1 <= fps <= 240 else 25.0
+        self.step = max(1, round(self.fps / sample_fps))
+        self.seconds = max(0.0, self._capture.get(cv2.CAP_PROP_FRAME_COUNT)) / self.fps
+
+    def __iter__(self):
+        index = 0
+        while self._capture.grab():
+            if index % self.step == 0:
+                ok, frame = self._capture.retrieve()
+                if ok:
+                    yield index / self.fps, frame
+            index += 1
+
+    def close(self) -> None:
+        self._capture.release()
 
 
 def analyze_video(
-    video_path: Path, team_id: UUID, title: str, category: str, settings: Settings
-) -> list[PlayerResult]:
-    """Run frame sampling and player tracking on `video_path`, returning validated results."""
-    cap = cv2.VideoCapture(str(video_path))
-    if not cap.isOpened():
-        raise ValueError(f"Unable to open video file: {video_path}")
-
+    video_path: Path,
+    team_id: UUID,
+    settings: Settings,
+    calibration: PitchCalibration | None = None,
+    detect: Detect | None = None,
+) -> VideoAnalysis:
+    """Detect, track and measure the players in a video."""
+    reader = _Reader(video_path, settings.sample_fps)
+    detect = detect or PlayerDetector(settings).detect
+    motion, tracker = CameraMotion(), PlayerTracker()
+    snapshots: dict[int, tuple[float, bytes]] = {}
+    balls: list[BallSighting] = []
+    frames = 0
+    boxes = np.zeros((0, 4))
+    grass: np.ndarray | None = None
+    # Homography from the stabilised picture of `pitch_segment` to pitch metres.
+    to_pitch: np.ndarray | None = None
+    pitch_segment = -1
+    width = height = 0
+    analysed = 0.0
+    started = time.monotonic()
     try:
-        native_fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-        if native_fps <= 0 or math.isnan(native_fps):
-            native_fps = 25.0
-        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 1280)
-        height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 720)
-        frame_step = max(1, int(round(native_fps / max(0.5, settings.sample_fps))))
-        dt_seconds = frame_step / native_fps
-
-        yolo_model = _load_yolo_model(settings.yolo_weights_path)
-        bg_subtractor = cv2.createBackgroundSubtractorMOG2(
-            history=120, varThreshold=32, detectShadows=False
-        )
-
-        tracks: dict[int, _TrackState] = {}
-        next_track_id = 1
-        max_match_dist_px = max(width, height) * 0.08
-
-        frame_idx = 0
-        sampled_frames = 0
-        while sampled_frames < settings.max_frames_to_process:
-            ok, frame = cap.read()
-            if not ok:
+        for now, frame in reader:
+            if time.monotonic() - started > settings.max_processing_seconds:
+                logger.warning("Time budget reached after %.0f s of video", now)
                 break
-            if frame_idx % frame_step != 0:
-                frame_idx += 1
-                continue
-
-            frame_idx += 1
-            sampled_frames += 1
-
-            if yolo_model is not None:
-                centroids = _detect_centroids_yolo(yolo_model, frame)
-            else:
-                fg_mask = bg_subtractor.apply(frame)
-                if sampled_frames < 3:
-                    continue
-                centroids = _detect_centroids_opencv(fg_mask, width, height)
-
-            used_tracks: set[int] = set()
-            for cx, cy in centroids:
-                best_id: int | None = None
-                best_dist = max_match_dist_px
-                for tid, state in tracks.items():
-                    if tid in used_tracks:
-                        continue
-                    dist = math.hypot(cx - state.last_x, cy - state.last_y)
-                    if dist < best_dist:
-                        best_dist = dist
-                        best_id = tid
-
-                if best_id is None:
-                    if len(tracks) >= 22:
-                        continue
-                    tid = next_track_id
-                    next_track_id += 1
-                    tracks[tid] = _TrackState(
-                        track_id=tid, last_x=cx, last_y=cy, positions=[(cx, cy)]
-                    )
-                    used_tracks.add(tid)
-                else:
-                    state = tracks[best_id]
-                    dx_m = ((cx - state.last_x) / max(1, width)) * PITCH_LENGTH_M
-                    dy_m = ((cy - state.last_y) / max(1, height)) * PITCH_WIDTH_M
-                    step_m = math.hypot(dx_m, dy_m)
-                    speed_kmh = _clamp((step_m / max(0.05, dt_seconds)) * 3.6, 0.0, 42.0)
-
-                    state.distance_m += step_m
-                    state.max_speed_kmh = max(state.max_speed_kmh, speed_kmh)
-                    if speed_kmh >= settings.default_sprint_kmh:
-                        if not state.in_sprint:
-                            state.sprints += 1
-                            state.in_sprint = True
-                    else:
-                        state.in_sprint = False
-
-                    state.last_x = cx
-                    state.last_y = cy
-                    state.positions.append((cx, cy))
-                    state.frames_seen += 1
-                    used_tracks.add(best_id)
+            height, width = frame.shape[:2]
+            to_origin = motion.update(frame, boxes)
+            if calibration and to_pitch is None:
+                last_frame = now + reader.step / reader.fps >= reader.seconds
+                if now >= calibration.atSeconds - 0.5 / settings.sample_fps or last_frame:
+                    marked = image_to_pitch(calibration, width, height)
+                    to_pitch = marked @ np.linalg.inv(to_origin)
+                    pitch_segment = motion.segment
+            region = None
+            if to_pitch is not None and motion.segment == pitch_segment:
+                region = _pitch_outline(calibration, to_pitch @ to_origin)
+            if grass is None or int(now) % 30 == 0:
+                grass = grass_colour(frame)
+            found = detect(frame, region)
+            boxes = found.boxes
+            items = _observations(frame, boxes, found.scores, now, motion.segment, to_origin, grass)
+            if items and len(found.ball_boxes):
+                size = float(np.median([o.size for o in items]))
+                centres = (found.ball_boxes[:, :2] + found.ball_boxes[:, 2:]) / 2
+                balls += [
+                    BallSighting(now, motion.segment, point, float(score), size)
+                    for point, score in zip(apply_homography(to_origin, centres), found.ball_scores)
+                ]
+            frames += 1
+            tracker.update(items, now, motion.segment)
+            _keep_snapshots(tracker.tracks, now, frame, snapshots)
+            analysed = min(now + reader.step / reader.fps, reader.seconds or math.inf)
     finally:
-        cap.release()
+        reader.close()
 
-    significant_tracks = sorted(
-        (t for t in tracks.values() if t.frames_seen >= 2),
-        key=lambda t: t.frames_seen,
-        reverse=True,
-    )[:22]
+    pieces = {t.track_id: t.observations[0] for t in tracker.tracks}
+    tracks = stitch([t for t in tracker.tracks if len(t.observations) >= 3])
+    if to_pitch is not None:
+        tracks = [t for t in tracks if _on_pitch(t, calibration, to_pitch, pitch_segment)]
+    minimum = min(MIN_OBSERVED_S, analysed / 3)
+    tracks = [t for t in tracks if len(t.observations) / settings.sample_fps >= minimum]
+    tracks.sort(key=lambda t: len(t.observations), reverse=True)
+    tracks = tracks[:MAX_PLAYERS]
+    if not tracks:
+        raise AnalysisError("Aucun joueur n’a pu être suivi dans cette vidéo.")
 
-    if not significant_tracks:
-        # Fallback single track for short/static clips so analytics-service validation passes.
-        significant_tracks = [
-            _TrackState(
-                track_id=1,
-                last_x=width / 2.0,
-                last_y=height / 2.0,
-                positions=[(width / 2.0, height / 2.0)],
-            )
+    first_seen = {id(observation): track_id for track_id, observation in pieces.items()}
+    groups = split_teams(
+        np.array([t.colour for t in tracks]),
+        np.array([len(t.observations) for t in tracks], dtype=float),
+    )
+    share = possession(
+        follow_ball(balls, analysed),
+        [(group, t.observations) for t, group in zip(tracks, groups)],
+        frames,
+        reader.step / reader.fps,
+    )
+    players = []
+    for number, (track, group) in enumerate(zip(tracks, groups), start=1):
+        # A stitched track has one snapshot per piece: show the sharpest.
+        photos = [
+            snapshots[first_seen[id(o)]]
+            for o in track.observations
+            if first_seen.get(id(o)) in snapshots
         ]
-
-    pipeline_mode = "YOLOv8" if settings.yolo_weights_path else "OpenCV-MOG2"
-    results: list[PlayerResult] = []
-    for idx, state in enumerate(significant_tracks, start=1):
-        tracking_id = f"track-{state.track_id}"
-        jersey = ((state.track_id - 1) % 99) + 1
-        player_uuid = uuid5(PLAYER_NAMESPACE, f"{team_id}:{tracking_id}")
-        distance_km = round(_clamp(state.distance_m / 1000.0, 0.0, 30.0), 3)
-        top_speed = round(_clamp(state.max_speed_kmh, 0.0, 60.0), 2)
-        confidence = round(
-            _clamp(0.55 + min(0.4, state.frames_seen / max(10, sampled_frames)), 0.5, 0.98), 3
-        )
-
-        results.append(
-            PlayerResult(
-                trackingId=tracking_id,
-                playerId=player_uuid,
-                jerseyNumber=jersey,
-                playerName=f"Detected Player {idx}",
-                distanceKm=distance_km,
-                sprints=min(1000, state.sprints),
-                topSpeedKmh=top_speed,
-                passes=0,
-                shots=0,
-                teamPossessionPct=50.0,
-                confidence=confidence,
-                heatZones=_build_heat_zones(state.positions, width, height),
-                aiSummary=(
-                    f"{pipeline_mode} tracking on '{title}' ({category}): "
-                    f"observed across {state.frames_seen} sampled frames, "
-                    f"distance {distance_km:.2f} km, peak speed {top_speed:.1f} km/h, "
-                    f"{state.sprints} sprints. "
-                    "Awaiting coach player identification."
-                ),
+        players.append(
+            _result(
+                number,
+                track,
+                group,
+                share[group] if share and group else None,
+                max(photos)[1] if photos else None,
+                (width, height),
+                team_id,
+                settings,
+                calibration if to_pitch is not None else None,
+                to_pitch,
+                pitch_segment,
             )
         )
-    return results
+    return VideoAnalysis(
+        players, to_pitch is not None, round(reader.seconds, 1), round(analysed, 1)
+    )
+
+
+def _pitch_outline(calibration: PitchCalibration, frame_to_pitch: np.ndarray) -> np.ndarray | None:
+    """The pitch (plus a margin) as a polygon in the current frame, if it is well defined."""
+    m = PITCH_MARGIN_M
+    x1, y1 = calibration.lengthM + m, calibration.widthM + m
+    corners = np.array([[-m, -m], [x1, -m], [x1, y1], [-m, y1]])
+    inverse = np.linalg.inv(frame_to_pitch)
+    depth = np.column_stack([corners, np.ones(4)]) @ inverse[2]
+    if not (np.all(depth > 0) or np.all(depth < 0)):
+        return None  # part of the pitch is behind the camera
+    outline = apply_homography(inverse, corners)
+    # Players stand above the ground line, so extend the far side upwards a little.
+    raised = outline.copy()
+    raised[:, 1] -= 0.04 * np.ptp(outline[:, 1])
+    return cv2.convexHull(np.float32(np.vstack([outline, raised])))[:, 0]
+
+
+def _observations(
+    frame: np.ndarray,
+    boxes: np.ndarray,
+    scores: np.ndarray,
+    now: float,
+    segment: int,
+    to_origin: np.ndarray,
+    grass: np.ndarray,
+) -> list[Observation]:
+    if not len(boxes):
+        return []
+    sizes = boxes[:, 2:] - boxes[:, :2]
+    centres = (boxes[:, :2] + boxes[:, 2:]) / 2
+    # Seen from the side players touch the pitch at their feet; from above, under their centre.
+    upright = float(np.median(sizes[:, 1] / np.maximum(sizes[:, 0], 1))) > 1.35
+    feet = np.column_stack([centres[:, 0], boxes[:, 3]]) if upright else centres
+    points, ground = apply_homography(to_origin, centres), apply_homography(to_origin, feet)
+    return [
+        Observation(
+            time=now,
+            segment=segment,
+            box=boxes[i],
+            point=points[i],
+            ground=ground[i],
+            size=float(np.sqrt(sizes[i].prod())) if not upright else float(sizes[i, 1]) * 0.6,
+            score=float(scores[i]),
+            colour=shirt_colour(frame, boxes[i], grass, upright),
+        )
+        for i in range(len(boxes))
+    ]
+
+
+def _keep_snapshots(
+    tracks: list[Track], now: float, frame: np.ndarray, snapshots: dict[int, tuple[float, bytes]]
+) -> None:
+    for track in reversed(tracks[-200:]):
+        last = track.last
+        if last.time != now:
+            continue
+        quality = last.score * last.size
+        if track.track_id not in snapshots or quality > 1.15 * snapshots[track.track_id][0]:
+            snapshots[track.track_id] = (quality, _thumbnail(frame, last.box))
+
+
+def _on_pitch(
+    track: Track, calibration: PitchCalibration, to_pitch: np.ndarray, segment: int
+) -> bool:
+    ground = np.array([o.ground for o in track.observations if o.segment == segment])
+    if not len(ground):
+        return True
+    x, y = apply_homography(to_pitch, ground).T
+    m = PITCH_MARGIN_M
+    inside = (x > -m) & (x < calibration.lengthM + m) & (y > -m) & (y < calibration.widthM + m)
+    # Linesmen and substitutes hug the outside of the line.
+    strictly = (y > 0.3) & (y < calibration.widthM - 0.3)
+    return inside.mean() > 0.6 and (inside & strictly).mean() > 0.3
+
+
+def _result(
+    number: int,
+    track: Track,
+    group: str | None,
+    team_possession: float | None,
+    photo: bytes | None,
+    picture: tuple[int, int],
+    team_id: UUID,
+    settings: Settings,
+    calibration: PitchCalibration | None,
+    to_pitch: np.ndarray | None,
+    pitch_segment: int,
+) -> PlayerResult:
+    items = track.observations
+    observed = len(items) / settings.sample_fps
+    centres = np.array([(o.box[:2] + o.box[2:]) / 2 for o in items]) / picture
+    movement = None
+    where = centres
+    if calibration and to_pitch is not None:
+        measured = [o for o in items if o.segment == pitch_segment]
+        if measured:
+            metres = apply_homography(to_pitch, np.array([o.ground for o in measured]))
+            movement = measure(
+                [(np.array([o.time for o in measured]), metres)],
+                settings.default_sprint_kmh,
+                settings.default_high_intensity_kmh,
+            )
+            where = metres / [calibration.lengthM, calibration.widthM]
+    span = items[-1].time - items[0].time + 1 / settings.sample_fps
+    continuity = min(1.0, observed / span)
+    confidence = float(np.mean([o.score for o in items])) * (0.5 + 0.5 * continuity)
+
+    stride = max(1, math.ceil(len(items) / MAX_TRACK_POINTS))
+    scale = np.array([*picture, *picture])
+    path = []
+    for item in items[::stride]:
+        x1, y1, x2, y2 = np.clip(item.box / scale, 0, 1) * 1000
+        path.append([round(item.time * 10), round(x1), round(y1), round(x2 - x1), round(y2 - y1)])
+
+    summary = f"Suivi pendant {observed:.0f} s."
+    if movement:
+        summary += (
+            f" Distance {movement.distance_m:.0f} m, vitesse moyenne "
+            f"{movement.average_speed_kmh:.1f} km/h, pointe {movement.top_speed_kmh:.1f} km/h."
+        )
+    else:
+        summary += " Terrain non calibré : distances et vitesses non mesurées."
+    return PlayerResult(
+        trackingId=f"track-{track.track_id}",
+        playerId=uuid5(PLAYER_NAMESPACE, f"{team_id}:track-{track.track_id}"),
+        jerseyNumber=(number - 1) % 99 + 1,
+        playerName=f"Joueur détecté {number}",
+        distanceKm=round(min(movement.distance_m / 1000, 30.0), 3) if movement else None,
+        sprints=movement.sprints if movement else None,
+        topSpeedKmh=round(movement.top_speed_kmh, 1) if movement else None,
+        avgSpeedKmh=round(movement.average_speed_kmh, 1) if movement else None,
+        highIntensityKm=round(movement.high_intensity_m / 1000, 3) if movement else None,
+        teamPossessionPct=round(team_possession, 1) if team_possession is not None else None,
+        confidence=round(min(1.0, confidence), 3),
+        observedSeconds=round(observed, 1),
+        teamGroup=group,
+        shirtColour=to_hex(track.colour),
+        thumbnail=base64.b64encode(photo).decode() if photo else None,
+        heatZones=heat_zones(where),
+        track=path,
+        aiSummary=summary,
+    )

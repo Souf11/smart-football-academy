@@ -67,7 +67,7 @@ const VIDEO_TYPES: Record<string, string> = { mp4: 'video/mp4', webm: 'video/web
                   <sfa-request-status [loading]="jobs.loading()" [error]="jobs.error()" (retry)="selectVideo(item)" />
                   @if (jobs.value(); as items) {
                     @for (job of items; track job.id) {
-                      <p class="pt-2 text-sm">{{ jobLabels[job.status] }} · {{ dateLabel(job.createdAt) }}</p>
+                      <p class="pt-2 text-sm">{{ jobLabels[job.status] }} · {{ dateLabel(job.createdAt) }}@if (job.error) { <br />{{ job.error }} }</p>
                     } @empty { <p class="pt-2 text-sm">Aucune analyse pour cette vidéo.</p> }
                   }
                 </div>
@@ -105,14 +105,14 @@ const VIDEO_TYPES: Record<string, string> = { mp4: 'video/mp4', webm: 'video/web
             }
             @if (report(); as item) {
               <p class="mb-3 mt-4 text-sm">{{ dateLabel(item.completedAt) }} · {{ item.reviewedByCoach ? 'Publié' : 'En attente de validation' }}</p>
-              @if (item.stats.heatZones.length) { <sfa-heatmap-pitch [zones]="item.stats.heatZones" /> }
+              @if (item.stats.thumbnail) {
+                <img class="mb-3 h-24 w-24 rounded-xl object-cover" [src]="'data:image/jpeg;base64,' + item.stats.thumbnail" alt="Joueur tel qu’il apparaît dans la vidéo" />
+              }
+              @if (item.calibrated !== false && item.stats.heatZones.length) { <sfa-heatmap-pitch [zones]="item.stats.heatZones" /> }
               <dl class="mt-3 grid grid-cols-2 gap-2 text-sm">
-                <div><dt>Distance</dt><dd class="font-semibold">{{ item.stats.distanceKm }} km</dd></div>
-                <div><dt>Sprints</dt><dd class="font-semibold">{{ item.stats.sprints }}</dd></div>
-                <div><dt>Vitesse max.</dt><dd class="font-semibold">{{ item.stats.topSpeedKmh }} km/h</dd></div>
-                <div><dt>Possession</dt><dd class="font-semibold">{{ item.stats.teamPossessionPct }} %</dd></div>
-                <div><dt>Passes</dt><dd class="font-semibold">{{ item.stats.passes }}</dd></div>
-                <div><dt>Tirs</dt><dd class="font-semibold">{{ item.stats.shots }}</dd></div>
+                @for (metric of metrics(item); track metric.label) {
+                  <div><dt>{{ metric.label }}</dt><dd class="font-semibold">{{ metric.value }}</dd></div>
+                } @empty { <p class="col-span-2">Le terrain n’a pas été repéré sur cette vidéo : distances et vitesses ne sont pas mesurées. Un membre du staff peut le faire depuis l’application web.</p> }
               </dl>
               @if (item.stats.aiSummary) { <p class="mt-3 whitespace-pre-wrap text-sm">{{ item.stats.aiSummary }}</p> }
               @if (canReview()) {
@@ -167,6 +167,20 @@ export class VideoAnalysisPage {
   readonly uploadError = signal<string | null>(null);
   readonly saving = signal(false);
   readonly reportError = signal<string | null>(null);
+
+  /** Only what was really measured. */
+  metrics({ stats }: VideoReport): { label: string; value: string }[] {
+    const format = (value: number, digits = 1) => value.toLocaleString('fr-FR', { maximumFractionDigits: digits });
+    const entries: [string, number | null, (value: number) => string][] = [
+      ['Distance', stats.distanceKm, (v) => v < 1 ? `${format(v * 1000, 0)} m` : `${format(v, 2)} km`],
+      ['Sprints', stats.sprints, (v) => format(v, 0)],
+      ['Vitesse max.', stats.topSpeedKmh, (v) => `${format(v)} km/h`],
+      ['Possession', stats.teamPossessionPct, (v) => `${format(v, 0)} %`],
+      ['Passes', stats.passes, (v) => format(v, 0)],
+      ['Tirs', stats.shots, (v) => format(v, 0)],
+    ];
+    return entries.flatMap(([label, value, text]) => value === null ? [] : [{ label, value: text(value) }]);
+  }
 
   ionViewWillEnter(): void {
     if (this.family()) this.players.load(this.playerService.listAssigned().pipe(tap((players) => this.selectPlayer(players[0]?.id ?? null))));

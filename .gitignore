@@ -82,6 +82,8 @@ ENV/
 # Data and large models should be tracked by DVC, not raw Git
 /ai-engine/data/
 /ai-engine/models/*.pt
+# The default player model is small (about 5 MB) and needed to run the service.
+!/ai-engine/models/sfa-players-v1.pt
 /ai-engine/models/*.pth
 /ai-engine/models/*.onnx
 mlruns/

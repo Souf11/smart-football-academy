@@ -19,11 +19,21 @@ All API calls need a verified JWT with `academy_id`. Coaches need the relevant `
 
 `POST /api/v1/videos` accepts a streamed multipart `file` and JSON `metadata` part for small/simple uploads. `POST /api/v1/videos/uploads` offers a single presigned PUT, followed by `POST /{id}/complete`; this convenience flow is retryable but does not resume individual parts. The multipart flow above provides actual resumption.
 
+## Pitch calibration
+
+Distances and speeds need the position of the pitch in the picture. `metadata` accepts an optional `calibration` in every upload flow, and `PUT /api/v1/videos/{id}/calibration` sets or replaces it on a stored video:
+
+```json
+{"atSeconds":0,"area":"FULL","lengthM":105,"widthM":68,"points":[{"x":0.12,"y":0.07},{"x":0.89,"y":0.05},{"x":0.89,"y":0.94},{"x":0.13,"y":0.94}]}
+```
+
+`points` are the corners of the area as seen in the frame at `atSeconds`: top-left, top-right, bottom-right, bottom-left, as fractions of the frame width and height. `area` is `FULL`, `LEFT_HALF`, `RIGHT_HALF`, `LEFT_BOX` or `RIGHT_BOX`; `lengthM` and `widthM` always describe the whole pitch. The corners must form a convex shape. A new calibration applies to the next analysis, so request one with `POST /{id}/analysis`.
+
 ## Reading and jobs
 
 `GET /api/v1/videos?teamId=...&page=0&size=20` lists ready assets. `GET /{id}` retrieves metadata. `GET /{id}/playback` issues an audited five-minute URL after rechecking consent. The object is served inline. Download URLs are disabled unless `sfa.storage.download-enabled=true`; a signed stream can still be captured by an authorized viewer, so this flag is a client policy, not DRM. Full raw videos are staff-only; approved individual statistics are available through analytics.
 
-`GET /{id}/jobs` and `GET /jobs/{jobId}` expose `QUEUED`, `DISPATCHED`, `SUCCEEDED`, or `FAILED`. Upload completion automatically starts the first analysis. `POST /{id}/analysis` requests reanalysis only when no queued/dispatched job already exists. `DISPATCHED` means the broker accepted the job; it does not claim that the AI has completed it. Missing workers leave jobs visible in this state.
+`GET /{id}/jobs` and `GET /jobs/{jobId}` expose `QUEUED`, `DISPATCHED`, `SUCCEEDED`, or `FAILED`. Upload completion automatically starts the first analysis. `POST /{id}/analysis` requests reanalysis only when no queued/dispatched job already exists. `DISPATCHED` means the broker accepted the job; it does not claim that the AI has completed it. Missing workers leave jobs visible in this state. A failed job carries the worker's reason in `error`.
 
 The persisted job itself is a transactional outbox entry. Dispatch uses persistent messages, publisher confirms, mandatory routing and bounded retry backoff. A crash after publication can redeliver the same `jobId`; workers must deduplicate this ID. Tenant context is restored before database work in broker consumers and scheduled tasks. Read `../analytics-service/README.md` for the shared JSON contract.
 

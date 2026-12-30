@@ -32,6 +32,8 @@ public class AnalyticsController {
     public AnalyticsDtos.ReportView identify(@PathVariable UUID id, @RequestBody @Valid AnalyticsDtos.Identification identification) {
         return service.identify(id, identification);
     }
+    @GetMapping("/jobs/{jobId}/tracks") @PreAuthorize("@analyticsAccess.job(#jobId)")
+    public java.util.List<AnalyticsDtos.PlayerTrack> tracks(@PathVariable UUID jobId) { return service.tracks(jobId); }
     @GetMapping("/dashboard") @PreAuthorize("@analyticsAccess.team(#teamId)")
     public AnalyticsDtos.Dashboard dashboard(@RequestParam UUID teamId) { return service.dashboard(teamId); }
 }
