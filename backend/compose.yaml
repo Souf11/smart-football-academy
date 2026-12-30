@@ -106,6 +106,8 @@ services:
     - ${MAIL_UI_PORT:-8025}:8025
   clamav:
     image: clamav/clamav:1.4
+    # No ARM image is published; Apple Silicon runs this one under emulation.
+    platform: linux/amd64
     volumes:
     - clamav-data:/var/lib/clamav
   keycloak:
