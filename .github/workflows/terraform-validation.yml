@@ -6,11 +6,13 @@ on:
     paths:
       - 'devops/terraform/**'
       - '.github/workflows/terraform-validation.yml'
+      - '.gitattributes'
   pull_request:
     branches: [ main, develop ]
     paths:
       - 'devops/terraform/**'
       - '.github/workflows/terraform-validation.yml'
+      - '.gitattributes'
   workflow_dispatch:
 
 permissions:
