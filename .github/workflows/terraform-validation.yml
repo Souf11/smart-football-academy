@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -29,13 +29,13 @@ jobs:
           terraform_version: 1.9.8
 
       - name: Check Terraform formatting
+        shell: cmd
         run: terraform fmt -check -recursive -diff devops/terraform
 
       - name: Validate environments
+        shell: cmd
         run: |
-          set -euo pipefail
-          for env_dir in devops/terraform/environments/dev devops/terraform/environments/prod; do
-            echo "=== Validating ${env_dir} ==="
-            terraform -chdir="$env_dir" init -backend=false -input=false
-            terraform -chdir="$env_dir" validate
-          done
+          terraform -chdir=devops/terraform/environments/dev init -backend=false -input=false
+          terraform -chdir=devops/terraform/environments/dev validate
+          terraform -chdir=devops/terraform/environments/prod init -backend=false -input=false
+          terraform -chdir=devops/terraform/environments/prod validate
