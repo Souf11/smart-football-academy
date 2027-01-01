@@ -29,14 +29,21 @@ from app.pipelines.tracker import (
     shirt_colour,
     stitch,
 )
+from football_ai.quality import quality_report
 
 logger = logging.getLogger(__name__)
 
 PLAYER_NAMESPACE = UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8")
 MAX_PLAYERS = 40
-MIN_OBSERVED_S = 3.0
+MAX_PER_TEAM = 10
+MERGE_MAX_GAP_S = 12.0
+MIN_OBSERVED_S = 8.0
+MIN_GOALKEEPER_OBSERVED_S = 3.0
 MAX_TRACK_POINTS = 1500
-PITCH_MARGIN_M = 2.0
+PITCH_MARGIN_M = 0.75
+NON_PLAYER_MAX_TOP_KMH = 8.0
+NON_PLAYER_MAX_AVG_KMH = 5.0
+TOUCHLINE_ZONE_M = 3.0
 
 Detect = Callable[[np.ndarray, "np.ndarray | None"], Detections]
 
@@ -133,7 +140,16 @@ def analyze_video(
                 grass = grass_colour(frame)
             found = detect(frame, region)
             boxes = found.boxes
-            items = _observations(frame, boxes, found.scores, now, motion.segment, to_origin, grass)
+            items = _observations(
+                frame,
+                boxes,
+                found.scores,
+                now,
+                motion.segment,
+                to_origin,
+                grass,
+                found.is_goalkeeper,
+            )
             if items and len(found.ball_boxes):
                 size = float(np.median([o.size for o in items]))
                 centres = (found.ball_boxes[:, :2] + found.ball_boxes[:, 2:]) / 2
@@ -153,7 +169,12 @@ def analyze_video(
     if to_pitch is not None:
         tracks = [t for t in tracks if _on_pitch(t, calibration, to_pitch, pitch_segment)]
     minimum = min(MIN_OBSERVED_S, analysed / 3)
-    tracks = [t for t in tracks if len(t.observations) / settings.sample_fps >= minimum]
+    gk_minimum = min(MIN_GOALKEEPER_OBSERVED_S, analysed / 3)
+    tracks = [
+        t
+        for t in tracks
+        if len(t.observations) / settings.sample_fps >= (gk_minimum if t.is_goalkeeper else minimum)
+    ]
     tracks.sort(key=lambda t: len(t.observations), reverse=True)
     tracks = tracks[:MAX_PLAYERS]
     if not tracks:
@@ -164,38 +185,108 @@ def analyze_video(
         np.array([t.colour for t in tracks]),
         np.array([len(t.observations) for t in tracks], dtype=float),
     )
+    # Keep detected goalkeepers under "Gardiens et autres" so they never consume an outfield slot.
+    groups = [None if t.is_goalkeeper else g for t, g in zip(tracks, groups)]
+    tracks, groups = _limit_squad(tracks, groups)
+    ball_path = follow_ball(balls, analysed)
     share = possession(
-        follow_ball(balls, analysed),
+        ball_path,
         [(group, t.observations) for t, group in zip(tracks, groups)],
         frames,
         reader.step / reader.fps,
     )
+    homography_frames = sum(
+        1 for t in tracks if any(o.segment == pitch_segment for o in t.observations)
+    ) if to_pitch is not None else 0
+    quality = quality_report(
+        n_frames=frames,
+        ball_detected_frames=len(ball_path),
+        homography_frames=frames if homography_frames else 0,
+        distinct_track_ids=len(tracks),
+        target_visible_frames=max((len(t.observations) for t in tracks), default=0),
+        fps=settings.sample_fps,
+    )
     players = []
-    for number, (track, group) in enumerate(zip(tracks, groups), start=1):
+    for track, group in zip(tracks, groups):
         # A stitched track has one snapshot per piece: show the sharpest.
         photos = [
             snapshots[first_seen[id(o)]]
             for o in track.observations
             if first_seen.get(id(o)) in snapshots
         ]
-        players.append(
-            _result(
-                number,
-                track,
-                group,
-                share[group] if share and group else None,
-                max(photos)[1] if photos else None,
-                (width, height),
-                team_id,
-                settings,
-                calibration if to_pitch is not None else None,
-                to_pitch,
-                pitch_segment,
-            )
+        candidate = _result(
+            len(players) + 1,
+            track,
+            group,
+            share[group] if share and group else None,
+            max(photos)[1] if photos else None,
+            (width, height),
+            team_id,
+            settings,
+            calibration if to_pitch is not None else None,
+            to_pitch,
+            pitch_segment,
+            quality,
         )
+        if _looks_like_non_player(
+            candidate,
+            track,
+            calibration if to_pitch is not None else None,
+            to_pitch,
+            pitch_segment,
+        ):
+            logger.info("Excluding likely non-player %s (%s)", candidate.trackingId, group)
+            continue
+        players.append(candidate)
+    if not players:
+        raise AnalysisError("Aucun joueur n’a pu être suivi dans cette vidéo.")
     return VideoAnalysis(
         players, to_pitch is not None, round(reader.seconds, 1), round(analysed, 1)
     )
+
+
+def _limit_squad(
+    tracks: list[Track], groups: list[str | None]
+) -> tuple[list[Track], list[str | None]]:
+    """Keep at most MAX_PER_TEAM outfield players per team (goalkeepers wear a separate kit).
+
+    A team fields 10 outfield players in the same shirt colour, so extra tracks in that group
+    are fragments of a player who was lost and found again. Each fragment is merged into the
+    closest-in-time track of the same team that is never seen at the same moment; a fragment
+    that overlaps every candidate is dropped.
+    """
+    kept_tracks: list[Track] = []
+    kept_groups: list[str | None] = []
+    for group in {g for g in groups if g}:
+        members = sorted(
+            (t for t, g in zip(tracks, groups) if g == group),
+            key=lambda t: len(t.observations),
+            reverse=True,
+        )
+        squad, extras = members[:MAX_PER_TEAM], members[MAX_PER_TEAM:]
+        for fragment in extras:
+            times = {o.time for o in fragment.observations}
+            start, end = fragment.observations[0].time, fragment.last.time
+            best, best_gap = None, MERGE_MAX_GAP_S
+            for candidate in squad:
+                if times & {o.time for o in candidate.observations}:
+                    continue
+                first, last = candidate.observations[0].time, candidate.last.time
+                gap = max(first - end, start - last, 0.0)
+                if gap < best_gap:
+                    best, best_gap = candidate, gap
+            if best is not None:
+                best.observations = sorted(
+                    best.observations + fragment.observations, key=lambda o: o.time
+                )
+        kept_tracks += squad
+        kept_groups += [group] * len(squad)
+    for track, group in zip(tracks, groups):
+        if group is None:
+            kept_tracks.append(track)
+            kept_groups.append(None)
+    order = sorted(range(len(kept_tracks)), key=lambda i: -len(kept_tracks[i].observations))
+    return [kept_tracks[i] for i in order], [kept_groups[i] for i in order]
 
 
 def _pitch_outline(calibration: PitchCalibration, frame_to_pitch: np.ndarray) -> np.ndarray | None:
@@ -222,6 +313,7 @@ def _observations(
     segment: int,
     to_origin: np.ndarray,
     grass: np.ndarray,
+    is_goalkeeper: np.ndarray | None = None,
 ) -> list[Observation]:
     if not len(boxes):
         return []
@@ -241,6 +333,7 @@ def _observations(
             size=float(np.sqrt(sizes[i].prod())) if not upright else float(sizes[i, 1]) * 0.6,
             score=float(scores[i]),
             colour=shirt_colour(frame, boxes[i], grass, upright),
+            is_goalkeeper=bool(is_goalkeeper[i]) if is_goalkeeper is not None else False,
         )
         for i in range(len(boxes))
     ]
@@ -267,9 +360,41 @@ def _on_pitch(
     x, y = apply_homography(to_pitch, ground).T
     m = PITCH_MARGIN_M
     inside = (x > -m) & (x < calibration.lengthM + m) & (y > -m) & (y < calibration.widthM + m)
-    # Linesmen and substitutes hug the outside of the line.
-    strictly = (y > 0.3) & (y < calibration.widthM - 0.3)
-    return inside.mean() > 0.6 and (inside & strictly).mean() > 0.3
+    # Managers, linesmen and substitutes stand on or outside the touchlines.
+    strictly = (
+        (x > 0.5)
+        & (x < calibration.lengthM - 0.5)
+        & (y > 0.75)
+        & (y < calibration.widthM - 0.75)
+    )
+    return inside.mean() > 0.65 and (inside & strictly).mean() > 0.5
+
+
+def _looks_like_non_player(
+    result: PlayerResult,
+    track: Track,
+    calibration: PitchCalibration | None,
+    to_pitch: np.ndarray | None,
+    pitch_segment: int,
+) -> bool:
+    """Drop ungrouped sideline staff/managers (wrong kit + slow or hugging a touchline)."""
+    if track.is_goalkeeper:
+        return False
+    if result.teamGroup is not None or calibration is None or to_pitch is None:
+        return False
+    is_slow = (
+        result.topSpeedKmh is not None
+        and result.avgSpeedKmh is not None
+        and result.topSpeedKmh < NON_PLAYER_MAX_TOP_KMH
+        and result.avgSpeedKmh < NON_PLAYER_MAX_AVG_KMH
+    )
+    measured = [o for o in track.observations if o.segment == pitch_segment]
+    near_touchline = False
+    if measured:
+        _, y = apply_homography(to_pitch, np.array([o.ground for o in measured])).T
+        edge_dist = np.minimum(y, calibration.widthM - y)
+        near_touchline = float(np.median(edge_dist)) < TOUCHLINE_ZONE_M
+    return is_slow or near_touchline
 
 
 def _result(
@@ -284,6 +409,7 @@ def _result(
     calibration: PitchCalibration | None,
     to_pitch: np.ndarray | None,
     pitch_segment: int,
+    quality: dict | None = None,
 ) -> PlayerResult:
     items = track.observations
     observed = len(items) / settings.sample_fps
@@ -298,6 +424,8 @@ def _result(
                 [(np.array([o.time for o in measured]), metres)],
                 settings.default_sprint_kmh,
                 settings.default_high_intensity_kmh,
+                pitch_length_m=calibration.lengthM,
+                pitch_width_m=calibration.widthM,
             )
             where = metres / [calibration.lengthM, calibration.widthM]
     span = items[-1].time - items[0].time + 1 / settings.sample_fps
@@ -311,14 +439,31 @@ def _result(
         x1, y1, x2, y2 = np.clip(item.box / scale, 0, 1) * 1000
         path.append([round(item.time * 10), round(x1), round(y1), round(x2 - x1), round(y2 - y1)])
 
-    summary = f"Suivi pendant {observed:.0f} s."
+    summary = (
+        f"Gardien détecté, suivi pendant {observed:.0f} s."
+        if track.is_goalkeeper
+        else f"Suivi pendant {observed:.0f} s."
+    )
     if movement:
         summary += (
             f" Distance {movement.distance_m:.0f} m, vitesse moyenne "
             f"{movement.average_speed_kmh:.1f} km/h, pointe {movement.top_speed_kmh:.1f} km/h."
         )
+        if movement.accel_efforts or movement.decel_efforts:
+            summary += (
+                f" Accélérations : {movement.accel_efforts}, "
+                f"décélérations : {movement.decel_efforts}."
+            )
+        if movement.zones.get("available"):
+            thirds = movement.zones["thirds_pct"]
+            summary += (
+                f" Zones DEF/MIL/ATT : {thirds['defensive']:.0f}% / "
+                f"{thirds['middle']:.0f}% / {thirds['attacking']:.0f}%."
+            )
     else:
         summary += " Terrain non calibré : distances et vitesses non mesurées."
+    if quality:
+        summary += f" Qualité : {quality['level']}."
     return PlayerResult(
         trackingId=f"track-{track.track_id}",
         playerId=uuid5(PLAYER_NAMESPACE, f"{team_id}:track-{track.track_id}"),

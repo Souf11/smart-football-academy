@@ -72,6 +72,8 @@ input[type='radio'] {
   }
 
   select.input-field:not([multiple]) {
+    -webkit-appearance: none;
+    -moz-appearance: none;
     appearance: none;
     padding-right: 2.25rem;
     background-color: #fff;
@@ -79,6 +81,10 @@ input[type='radio'] {
     background-repeat: no-repeat;
     background-position: right 0.625rem center;
     text-overflow: ellipsis;
+  }
+
+  select.input-field:not([multiple])::-ms-expand {
+    display: none;
   }
 
   select.input-field:disabled {

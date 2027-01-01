@@ -24,6 +24,7 @@ class Detections:
     scores: np.ndarray
     ball_boxes: np.ndarray
     ball_scores: np.ndarray
+    is_goalkeeper: np.ndarray | None = None
 
 
 def _starts(length: int) -> list[int]:
@@ -67,12 +68,17 @@ class PlayerDetector:
             else "cpu"
         )
         self._confidence = settings.detection_confidence
-        names = {name: index for index, name in self._model.names.items()}
-        # Also accept a general-purpose model trained on COCO.
+        names = {name.lower(): index for index, name in self._model.names.items()}
+        # Prefer multi-class football models (ball, goalkeeper, player, referee) so referees
+        # are excluded at detection time. Still accepts 2-class or COCO models.
         self._player = names.get("player", names.get("person"))
+        self._goalkeeper = names.get("goalkeeper")
         self._ball = names.get("ball", names.get("sports ball"))
         if self._player is None or self._ball is None:
             raise ValueError("The model must detect players and the ball")
+        self._player_classes = [
+            c for c in (self._player, self._goalkeeper) if c is not None
+        ]
         self._scale: float | None = None
 
     def detect(self, frame: np.ndarray, region: np.ndarray | None = None) -> Detections:
@@ -112,7 +118,7 @@ class PlayerDetector:
                 [image[y : y + TILE, x : x + TILE] for x, y in batch],
                 imgsz=TILE,
                 conf=self._confidence,
-                classes=[self._player, self._ball],
+                classes=[*self._player_classes, self._ball],
                 device=self._device,
                 verbose=False,
             )
@@ -122,11 +128,41 @@ class PlayerDetector:
                     scores.append(result.boxes.conf.cpu().numpy())
                     labels.append(result.boxes.cls.cpu().numpy())
         if not boxes:
-            return Detections(np.zeros((0, 4)), np.zeros(0), np.zeros((0, 4)), np.zeros(0))
-        all_boxes, all_scores = np.concatenate(boxes) / scale, np.concatenate(scores)
-        found = []
-        for label in (self._player, self._ball):
-            chosen = np.concatenate(labels) == label
-            kept = merge_overlapping(all_boxes[chosen], all_scores[chosen])
-            found += [all_boxes[chosen][kept], all_scores[chosen][kept]]
-        return Detections(*found)
+            return Detections(
+                np.zeros((0, 4)),
+                np.zeros(0),
+                np.zeros((0, 4)),
+                np.zeros(0),
+                np.zeros(0, dtype=bool),
+            )
+        all_boxes = np.concatenate(boxes) / scale
+        all_scores = np.concatenate(scores)
+        all_labels = np.concatenate(labels)
+        player_mask = np.isin(all_labels, self._player_classes)
+        if player_mask.any():
+            p_boxes = all_boxes[player_mask]
+            p_scores = all_scores[player_mask]
+            p_labels = all_labels[player_mask]
+            kept_p = merge_overlapping(p_boxes, p_scores)
+            out_boxes = p_boxes[kept_p]
+            out_scores = p_scores[kept_p]
+            out_gk = (
+                (p_labels[kept_p] == self._goalkeeper)
+                if self._goalkeeper is not None
+                else np.zeros(len(kept_p), dtype=bool)
+            )
+        else:
+            out_boxes = np.zeros((0, 4))
+            out_scores = np.zeros(0)
+            out_gk = np.zeros(0, dtype=bool)
+        ball_mask = all_labels == self._ball
+        if ball_mask.any():
+            b_boxes = all_boxes[ball_mask]
+            b_scores = all_scores[ball_mask]
+            kept_b = merge_overlapping(b_boxes, b_scores)
+            out_ball_boxes = b_boxes[kept_b]
+            out_ball_scores = b_scores[kept_b]
+        else:
+            out_ball_boxes = np.zeros((0, 4))
+            out_ball_scores = np.zeros(0)
+        return Detections(out_boxes, out_scores, out_ball_boxes, out_ball_scores, out_gk)

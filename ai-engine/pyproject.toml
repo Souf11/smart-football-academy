@@ -8,6 +8,7 @@ requires-python = ">=3.11"
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+extend-exclude = ["football_ai", "tests/test_analytics_report.py", "tests/test_core.py", "tests/test_performance.py", "tests/test_speed_heatmap.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N"]

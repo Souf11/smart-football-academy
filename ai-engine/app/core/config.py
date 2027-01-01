@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-DEFAULT_WEIGHTS = Path(__file__).resolve().parents[2] / "models" / "sfa-players-v1.pt"
+DEFAULT_WEIGHTS = Path(__file__).resolve().parents[2] / "models" / "sfa-multiclass-v1.pt"
 
 
 class Settings(BaseSettings):
@@ -15,7 +15,7 @@ class Settings(BaseSettings):
 
     app_name: str = "smart-football-ai-engine"
     app_version: str = "1.0.0"
-    model_version: str = "sfa-player-tracking:2.0.0"
+    model_version: str = "sfa-multiclass-tracking:3.0.0"
     log_level: str = "INFO"
 
     # RabbitMQ

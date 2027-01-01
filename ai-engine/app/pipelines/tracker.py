@@ -23,6 +23,7 @@ class Observation:
     size: float
     score: float
     colour: np.ndarray  # shirt colour in CIE Lab
+    is_goalkeeper: bool = False
 
 
 @dataclass
@@ -37,6 +38,13 @@ class Track:
     @property
     def last(self) -> Observation:
         return self.observations[-1]
+
+    @property
+    def is_goalkeeper(self) -> bool:
+        if not self.observations:
+            return False
+        gk_frames = sum(1 for o in self.observations if o.is_goalkeeper)
+        return gk_frames >= max(2, int(0.4 * len(self.observations)))
 
     def add(self, item: Observation) -> None:
         if not self.observations:
@@ -70,8 +78,12 @@ def shirt_colour(
     pixels = cv2.cvtColor(crop, cv2.COLOR_BGR2LAB).reshape(-1, 3).astype(float)
     contrast = np.linalg.norm(pixels - grass, axis=1)
     if not upright:
-        # From above the shirt fills the box; keep all of it so white shoulders do not dominate.
+        # From above the shirt fills the box; exclude cast shadows on sunlit grass when possible.
         shirt = pixels[contrast > 22]
+        if len(shirt) >= 4:
+            lit = shirt[shirt[:, 0] > 45]
+            if len(lit) >= max(4, int(0.35 * len(shirt))):
+                shirt = lit
         return np.median(shirt if len(shirt) >= 4 else pixels, axis=0)
     # Small players blur into the grass, so rely on the pixels that differ from it the most.
     return np.median(pixels[contrast >= np.quantile(contrast, 0.6)], axis=0)
@@ -134,8 +146,10 @@ class PlayerTracker:
             np.array([t.colour for t in tracks])[:, None],
             np.array([o.colour for o in items])[None],
         )
-        cost = distance / radius[:, None] + np.minimum(colours / 60.0, 1.0)
+        cost = distance / radius[:, None] + np.minimum(colours / 30.0, 1.5)
         cost[distance > radius[:, None]] = _IMPOSSIBLE
+        # Hard colour gate: prevent an opposing-kit player from hijacking a track during a crossing.
+        cost[colours > 30.0] = _IMPOSSIBLE
         rows, columns = linear_sum_assignment(cost)
         used_tracks, used_items = set(), set()
         for row, column in zip(rows, columns):
@@ -163,8 +177,8 @@ def stitch(tracks: list[Track], max_gap: float = 6.0) -> list[Track]:
                 reach = end.size * (1.0 + 2.5 * gap)
                 distance = float(np.linalg.norm(first.predict(start.time) - start.point))
                 colour = float(_colour_distance(first.colour, second.colour))
-                if distance <= reach and colour <= 28:
-                    cost[i, j] = distance / reach + colour / 28 + 0.1 * gap
+                if distance <= reach and colour <= 20:
+                    cost[i, j] = distance / reach + colour / 20 + 0.1 * gap
         rows, columns = linear_sum_assignment(cost) if len(tracks) else ([], [])
         merges = {}
         for i, j in zip(rows, columns):

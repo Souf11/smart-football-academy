@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 
 _WEIGHTS = np.array([0.5, 1.0, 1.0])
-MAX_HUE_GAP = 13.0
+MAX_HUE_GAP = 18.0
 
 
 def split_teams(colours: np.ndarray, weights: np.ndarray) -> list[str | None]:

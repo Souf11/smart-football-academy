@@ -22,7 +22,7 @@ from app.pipelines.detector import Detections, merge_overlapping
 from app.pipelines.geometry import apply_homography, image_to_pitch
 from app.pipelines.metrics import measure
 from app.pipelines.tracker import Observation
-from app.pipelines.video_analyzer import AnalysisError, analyze_video
+from app.pipelines.video_analyzer import AnalysisError, _looks_like_non_player, analyze_video
 from app.workers.analysis_worker import AnalysisWorker
 
 SETTINGS = Settings(enable_worker=False)
@@ -76,6 +76,125 @@ def test_health_endpoint() -> None:
     body = response.json()
     assert body["status"] == "ok"
     assert "modelVersion" in body
+    assert body["analyticsEngine"] == "football-performance-ai"
+
+
+def test_events_from_owners_endpoint() -> None:
+    payload = {
+        "fps": 25.0,
+        "owners": ["T"] * 10 + [None] * 5 + ["A"] * 10,
+        "target": "T",
+        "team_of": {"T": 0, "A": 0},
+    }
+    with TestClient(app) as client:
+        response = client.post("/v1/events/from-owners", json=payload)
+    assert response.status_code == 200
+    body = response.json()
+    assert "segments" in body
+    assert "events" in body
+    assert "stats" in body
+    assert "all_players" in body
+    assert "performance" in body
+
+
+def test_manager_like_ungrouped_track_is_filtered() -> None:
+    from app.models.events import PlayerResult
+    from app.pipelines.tracker import Track
+
+    calibration = _full_pitch()
+    to_pitch = image_to_pitch(calibration, 640, 400)
+    # Slow dark-jacket person near the top touchline (y=25 px -> ~1.25 m inside).
+    obs = Observation(
+        time=0.0,
+        segment=0,
+        box=np.array([100, 10, 110, 25], float),
+        point=np.array([105, 17.5], float),
+        ground=np.array([105, 25.0], float),
+        size=10.0,
+        score=0.8,
+        colour=np.array([35, 38, 47], float),
+    )
+    track = Track(track_id=33, observations=[obs])
+    base = dict(
+        trackingId="track-33",
+        playerId=uuid4(),
+        jerseyNumber=28,
+        playerName="Joueur détecté 28",
+        distanceKm=0.009,
+        sprints=0,
+        topSpeedKmh=5.4,
+        avgSpeedKmh=4.0,
+        highIntensityKm=0.0,
+        confidence=0.6,
+        observedSeconds=8.6,
+        shirtColour="#23262f",
+        heatZones=[],
+        aiSummary="",
+        track=[],
+    )
+    manager = PlayerResult(**base, teamGroup=None)
+    player_a = PlayerResult(**base, teamGroup="A")
+    assert _looks_like_non_player(manager, track, calibration, to_pitch, 0) is True
+    assert _looks_like_non_player(player_a, track, calibration, to_pitch, 0) is False
+
+    # A stationary goalkeeper detected as class "goalkeeper" must NOT be dropped.
+    gk_obs = [
+        Observation(
+            time=i * 0.2,
+            segment=0,
+            box=obs.box,
+            point=obs.point,
+            ground=obs.ground,
+            size=obs.size,
+            score=0.9,
+            colour=obs.colour,
+            is_goalkeeper=True,
+        )
+        for i in range(4)
+    ]
+    gk_track = Track(track_id=99, observations=gk_obs)
+    assert gk_track.is_goalkeeper is True
+    assert _looks_like_non_player(manager, gk_track, calibration, to_pitch, 0) is False
+
+
+def test_squad_is_limited_to_ten_outfield_per_team_by_merging_fragments() -> None:
+    from app.pipelines.tracker import Track
+    from app.pipelines.video_analyzer import _limit_squad
+
+    def track(track_id: int, start: int, count: int) -> Track:
+        spot = np.array([float(track_id), 0.0])
+        items = [
+            Observation(i / 5, 0, np.zeros(4), spot, spot, 10.0, 0.9, np.zeros(3))
+            for i in range(start, start + count)
+        ]
+        return Track(track_id, items)
+
+    full = [track(i, 0, 100) for i in range(10)]  # ten outfield players seen the whole clip
+    fragment = track(99, 101, 20)  # eleventh track: same player re-found later
+    overlapping = track(98, 10, 20)  # seen at the same time as everyone: a duplicate
+    tracks = [*full, fragment, overlapping]
+    kept, groups = _limit_squad(tracks, ["A"] * len(tracks))
+    assert len(kept) == 10 and groups == ["A"] * 10
+    assert sum(len(t.observations) for t in kept) == 10 * 100 + 20
+
+
+def test_tracker_does_not_switch_ids_between_opposing_kits() -> None:
+    from app.pipelines.tracker import PlayerTracker
+
+    tracker = PlayerTracker()
+    white = np.array([240.0, 125.0, 125.0])  # white shirt in Lab
+    green = np.array([215.0, 80.0, 175.0])  # neon-green shirt in Lab
+
+    def obs(t: float, x: float, colour: np.ndarray) -> Observation:
+        pt = np.array([x, 50.0])
+        return Observation(t, 0, np.array([x - 5, 40, x + 5, 60], float), pt, pt, 20.0, 0.9, colour)
+
+    tracker.update([obs(0.0, 100.0, white), obs(0.0, 105.0, green)], 0.0, 0)
+    # Opposing players cross right onto each other's positions: colour gate must keep IDs separate.
+    tracker.update([obs(0.2, 105.0, white), obs(0.2, 100.0, green)], 0.2, 0)
+    assert len(tracker.tracks) == 2
+    assert np.allclose(tracker.tracks[0].observations[-1].colour, white)
+    assert np.allclose(tracker.tracks[1].observations[-1].colour, green)
 
 
 @pytest.mark.parametrize("pan", [0.0, 15.0])
