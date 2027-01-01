@@ -10,7 +10,8 @@ on:
         options:
           - api-gateway
           - academy-service
-          - player-service
+          - medical-service
+          - payment-service
           - training-match-service
           - video-service
           - analytics-service
@@ -43,12 +44,51 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Update image tag in values file
+      - name: Update image tag in Helm values
+        env:
+          SERVICE_NAME: ${{ inputs.service_name }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          ENVIRONMENT: ${{ inputs.environment }}
         run: |
-          echo "Updating deployment for ${{ github.event.inputs.service_name }} to tag ${{ github.event.inputs.image_tag }}"
-          # In GitOps, Argo CD listens for changes in values.yaml or values-{env}.yaml
+          set -euo pipefail
+          case "$SERVICE_NAME" in
+            api-gateway)            KEY="apiGateway" ;;
+            academy-service)        KEY="academyService" ;;
+            medical-service)        KEY="medicalService" ;;
+            payment-service)        KEY="paymentService" ;;
+            training-match-service) KEY="trainingMatchService" ;;
+            video-service)          KEY="videoService" ;;
+            analytics-service)      KEY="analyticsService" ;;
+            notification-service)   KEY="notificationService" ;;
+            ai-engine)              KEY="aiEngine" ;;
+            frontend)               KEY="frontend" ;;
+            mobile-web)             KEY="mobileWeb" ;;
+            *) echo "Unknown service: $SERVICE_NAME" >&2; exit 1 ;;
+          esac
+
+          VALUES_FILE="devops/helm/smart-football-academy/values-${ENVIRONMENT}.yaml"
+          if [ ! -f "$VALUES_FILE" ]; then
+            echo "Missing values file: $VALUES_FILE" >&2
+            exit 1
+          fi
+
+          yq -i ".services.${KEY}.tag = strenv(IMAGE_TAG)" "$VALUES_FILE"
+          git diff -- "$VALUES_FILE"
+
+      - name: Commit and push updated values
+        env:
+          SERVICE_NAME: ${{ inputs.service_name }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          set -euo pipefail
+          VALUES_FILE="devops/helm/smart-football-academy/values-${ENVIRONMENT}.yaml"
+          if git diff --quiet -- "$VALUES_FILE"; then
+            echo "No changes to commit for ${SERVICE_NAME} (${ENVIRONMENT})."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git commit -am "chore(gitops): update ${{ github.event.inputs.service_name }} tag to ${{ github.event.inputs.image_tag }} [skip ci]" || echo "No changes to commit"
-          git push || echo "Push completed"
-
+          git add "$VALUES_FILE"
+          git commit -m "chore(gitops): update ${SERVICE_NAME} (${ENVIRONMENT}) tag to ${IMAGE_TAG} [skip ci]"
+          git push

@@ -13,15 +13,29 @@ on:
       - '.github/workflows/terraform-validation.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   validate:
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Validate Terraform manifests
-        shell: cmd
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive -diff devops/terraform
+
+      - name: Validate environments
         run: |
-          echo Validating Terraform manifests structure...
-          dir devops\terraform /s
+          set -euo pipefail
+          for env_dir in devops/terraform/environments/dev devops/terraform/environments/prod; do
+            echo "=== Validating ${env_dir} ==="
+            terraform -chdir="$env_dir" init -backend=false -input=false
+            terraform -chdir="$env_dir" validate
+          done
