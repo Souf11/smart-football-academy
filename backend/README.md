@@ -1,6 +1,6 @@
 # Smart Football Academy backend
 
-French backend report: [PDF](docs/rapport/Rapport_Backend.pdf), [editable Word document](docs/rapport/Rapport_Backend.docx), [Markdown source](docs/rapport/Rapport_Backend.md). The final local test campaign passes all 127 tests, including PostgreSQL row security; module coverage and remaining integration work are documented in the report.
+French backend report: [PDF](docs/rapport/Rapport_Backend.pdf), [editable Word document](docs/rapport/Rapport_Backend.docx), [Markdown source](docs/rapport/Rapport_Backend.md). The current `clean verify` campaign passes 201 tests (one Testcontainers test skipped when Docker is unavailable); measured JUnit results and JaCoCo line coverage per module are in [validation-results.json](docs/rapport/validation-results.json) and can be refreshed with `python scripts/validation_summary.py`. Remaining integration work is documented in the report and the [requirements coverage matrix](docs/requirements-coverage.md).
 
 Implementation follows the supplied **cahier_des_charges (2) (2).pdf**, particularly sections 4–7 and 9. See the [requirements coverage matrix](docs/requirements-coverage.md) for the original backend delivery. The [project README](../README.md) covers the connected Angular and Ionic clients.
 

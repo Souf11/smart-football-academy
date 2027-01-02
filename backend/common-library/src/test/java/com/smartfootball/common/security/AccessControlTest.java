@@ -2,6 +2,8 @@ package com.smartfootball.common.security;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -46,5 +48,47 @@ class AccessControlTest {
         assertThat(access.hasRole("MEDICAL")).isFalse();
         assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities())
                 .extracting("authority").doesNotContain("ROLE_UNTRUSTED_ROLE");
+    }
+    @Test void subjectRequiresAVerifiedJwtPrincipal() {
+        authenticate("COACH", Map.of());
+        assertThat(access.subject()).isEqualTo("account-1");
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("local-user", "n/a", List.of()));
+        assertThatThrownBy(access::subject).isInstanceOf(AccessDeniedException.class)
+                .hasMessage("A verified account is required.");
+        SecurityContextHolder.clearContext();
+        assertThatThrownBy(access::subject).isInstanceOf(AccessDeniedException.class);
+    }
+    @Test void staffRolesAndElevatedTenantEntitlements() {
+        UUID team = UUID.randomUUID(), player = UUID.randomUUID();
+        for (String role : List.of("ADMIN", "TECHNICAL_DIRECTOR")) {
+            authenticate(role, Map.of());
+            assertThat(access.isStaff()).isTrue();
+            assertThat(access.canAccessTeam(team)).isTrue();
+            assertThat(access.canAccessPlayer(player)).isTrue();
+        }
+        authenticate("MEDICAL", Map.of());
+        assertThat(access.isStaff()).isTrue();
+        assertThat(access.isAdmin()).isFalse();
+        assertThat(access.canAccessPlayer(player)).isTrue();
+        assertThat(access.canAccessTeam(team)).isFalse();
+        authenticate("ANALYST", Map.of());
+        assertThat(access.isStaff()).isTrue();
+        assertThat(access.hasAnyRole("COACH", "ANALYST")).isTrue();
+        assertThat(access.hasAnyRole("COACH", "MEDICAL")).isFalse();
+        assertThat(access.canAccessTeam(null)).isFalse();
+        assertThat(access.canAccessPlayer(null)).isFalse();
+        assertThat(access.isFamilyOf(null)).isFalse();
+    }
+    @Test void noAuthenticationDeniesAllScopedChecks() {
+        SecurityContextHolder.clearContext();
+        assertThat(access.isAdmin()).isFalse();
+        assertThat(access.isStaff()).isFalse();
+        assertThat(access.hasRole("ADMIN")).isFalse();
+        assertThat(access.hasAnyRole("ADMIN", "COACH")).isFalse();
+        assertThat(access.canAccessTeam(UUID.randomUUID())).isFalse();
+        assertThat(access.canAccessPlayer(UUID.randomUUID())).isFalse();
+        assertThat(access.isFamilyOf(UUID.randomUUID())).isFalse();
+        assertThat(access.assignedTeamIds()).isEmpty();
     }
 }
