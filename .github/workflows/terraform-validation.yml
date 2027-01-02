@@ -37,15 +37,16 @@ jobs:
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.9.8
+          terraform_wrapper: false
 
       - name: Check Terraform formatting
         shell: cmd
-        run: call terraform fmt -check -recursive devops\terraform
+        run: terraform fmt -check -recursive devops\terraform
 
       - name: Validate environments
         shell: cmd
         run: |
-          call terraform -chdir=devops\terraform\environments\dev init -backend=false -input=false
-          call terraform -chdir=devops\terraform\environments\dev validate
-          call terraform -chdir=devops\terraform\environments\prod init -backend=false -input=false
-          call terraform -chdir=devops\terraform\environments\prod validate
+          terraform -chdir=devops\terraform\environments\dev init -backend=false -input=false
+          terraform -chdir=devops\terraform\environments\dev validate
+          terraform -chdir=devops\terraform\environments\prod init -backend=false -input=false
+          terraform -chdir=devops\terraform\environments\prod validate
