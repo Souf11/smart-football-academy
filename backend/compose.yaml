@@ -476,7 +476,7 @@ services:
         condition: service_healthy
         restart: true
     ports:
-    - 127.0.0.1:8100:80
+    - "8100:80"
     restart: unless-stopped
 volumes:
   postgres-data: {}
