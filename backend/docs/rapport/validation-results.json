@@ -1,50 +1,38 @@
 {
-  "date": "2026-11-16",
-  "command": ".\\mvnw.cmd -B test",
-  "java": "21.0.13",
+  "date": "2027-01-02",
+  "command": ".\\mvnw.cmd -B -ntp clean verify",
+  "java": "21.0.11",
   "mavenResult": "BUILD SUCCESS",
-  "completedAtUtc": "2026-11-15T23:56:20Z",
+  "completedAtUtc": "2027-01-02T18:13:25Z",
   "total": {
-    "tests": 127,
+    "tests": 181,
     "failures": 0,
     "errors": 0,
-    "skipped": 0
+    "skipped": 1
   },
   "modules": [
     {
-      "module": "common-library",
-      "tests": 13,
-      "failures": 0,
-      "errors": 0,
-      "skipped": 0,
-      "lineCoverage": {
-        "covered": 148,
-        "missed": 98,
-        "percent": 60.2
-      }
-    },
-    {
       "module": "academy-service",
-      "tests": 21,
+      "tests": 23,
       "failures": 0,
       "errors": 0,
       "skipped": 0,
       "lineCoverage": {
-        "covered": 224,
-        "missed": 75,
-        "percent": 74.9
+        "covered": 260,
+        "missed": 46,
+        "percent": 85.0
       }
     },
     {
       "module": "analytics-service",
-      "tests": 8,
+      "tests": 18,
       "failures": 0,
       "errors": 0,
       "skipped": 0,
       "lineCoverage": {
-        "covered": 186,
-        "missed": 98,
-        "percent": 65.5
+        "covered": 272,
+        "missed": 39,
+        "percent": 87.5
       }
     },
     {
@@ -60,75 +48,87 @@
       }
     },
     {
-      "module": "medical-service",
-      "tests": 7,
+      "module": "common-library",
+      "tests": 20,
       "failures": 0,
       "errors": 0,
-      "skipped": 0,
+      "skipped": 1,
       "lineCoverage": {
-        "covered": 102,
-        "missed": 29,
-        "percent": 77.9
+        "covered": 204,
+        "missed": 68,
+        "percent": 75.0
       }
     },
     {
-      "module": "notification-service",
+      "module": "medical-service",
       "tests": 14,
       "failures": 0,
       "errors": 0,
       "skipped": 0,
       "lineCoverage": {
-        "covered": 151,
-        "missed": 48,
-        "percent": 75.9
+        "covered": 125,
+        "missed": 6,
+        "percent": 95.4
       }
     },
     {
-      "module": "payment-service",
-      "tests": 21,
-      "failures": 0,
-      "errors": 0,
-      "skipped": 0,
-      "lineCoverage": {
-        "covered": 216,
-        "missed": 47,
-        "percent": 82.1
-      }
-    },
-    {
-      "module": "player-service",
+      "module": "notification-service",
       "tests": 16,
       "failures": 0,
       "errors": 0,
       "skipped": 0,
       "lineCoverage": {
-        "covered": 291,
-        "missed": 108,
-        "percent": 72.9
+        "covered": 152,
+        "missed": 46,
+        "percent": 76.8
+      }
+    },
+    {
+      "module": "payment-service",
+      "tests": 22,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "lineCoverage": {
+        "covered": 225,
+        "missed": 38,
+        "percent": 85.6
+      }
+    },
+    {
+      "module": "player-service",
+      "tests": 19,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "lineCoverage": {
+        "covered": 337,
+        "missed": 80,
+        "percent": 80.8
       }
     },
     {
       "module": "training-match-service",
-      "tests": 13,
+      "tests": 21,
       "failures": 0,
       "errors": 0,
       "skipped": 0,
       "lineCoverage": {
-        "covered": 171,
-        "missed": 62,
-        "percent": 73.4
+        "covered": 198,
+        "missed": 37,
+        "percent": 84.3
       }
     },
     {
       "module": "video-service",
-      "tests": 11,
+      "tests": 25,
       "failures": 0,
       "errors": 0,
       "skipped": 0,
       "lineCoverage": {
-        "covered": 199,
-        "missed": 181,
-        "percent": 52.4
+        "covered": 344,
+        "missed": 77,
+        "percent": 81.7
       }
     }
   ],

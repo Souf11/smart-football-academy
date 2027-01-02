@@ -20,7 +20,12 @@ La date de livraison est définie par la constante `DATE` dans le script.
 
 Avant une nouvelle livraison, actualiser les résultats de tests et de couverture
 dans la source Markdown et dans `validation-results.json`, puis régénérer les
-documents. Les marqueurs `[[VALIDATION_…]]` empêchent une génération finale avec
+documents. Après `.\mvnw.cmd -B -ntp clean verify` depuis `backend/`, exécuter
+`python scripts/validation_summary.py` pour régénérer `validation-results.json`
+à partir des rapports Surefire et JaCoCo réels, ou
+`python scripts/validation_summary.py --check` pour vérifier qu'il correspond au
+build courant. `python -m unittest discover -s scripts -p "test_*.py"` teste cet
+outil. Les marqueurs `[[VALIDATION_…]]` empêchent une génération finale avec
 des résultats incomplets. Pour une épreuve provisoire, utiliser `--draft` et
 `--output-dir` vers un répertoire temporaire.
 
