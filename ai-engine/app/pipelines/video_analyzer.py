@@ -367,7 +367,7 @@ def _on_pitch(
         & (y > 0.75)
         & (y < calibration.widthM - 0.75)
     )
-    return inside.mean() > 0.65 and (inside & strictly).mean() > 0.5
+    return bool(inside.mean() > 0.65 and (inside & strictly).mean() > 0.5)
 
 
 def _looks_like_non_player(
