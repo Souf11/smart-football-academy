@@ -24,7 +24,7 @@ jobs:
         shell: cmd
         run: |
           cd mobile
-          call npm ci --prefer-offline || call npm install
+          call npm ci --prefer-offline
 
       - name: Build Ionic Web Bundle
         shell: cmd
