@@ -34,4 +34,46 @@ class DomainNotificationListenerTest {
                 .isInstanceOf(AmqpRejectAndDontRequeueException.class);
         verifyNoInteractions(service);
     }
+    @Test void rejectsMalformedEnvelopeFieldsAndIdentifiers() {
+        var service=mock(NotificationService.class); var tenants=mock(TenantOperations.class); var listener=new DomainNotificationListener(service,tenants);
+        UUID tenant=UUID.randomUUID(), team=UUID.randomUUID();
+        var payload=mapper.valueToTree(Map.of("teamId",team.toString()));
+        assertThatThrownBy(()->listener.receive(null)).isInstanceOf(AmqpRejectAndDontRequeueException.class);
+        assertThatThrownBy(()->listener.receive(new DomainEvent(null,1,"payment.overdue",tenant,Instant.now(),payload)))
+                .isInstanceOf(AmqpRejectAndDontRequeueException.class);
+        assertThatThrownBy(()->listener.receive(new DomainEvent(UUID.randomUUID(),1,"payment.overdue",null,Instant.now(),payload)))
+                .isInstanceOf(AmqpRejectAndDontRequeueException.class);
+        assertThatThrownBy(()->listener.receive(new DomainEvent(UUID.randomUUID(),1,null,tenant,Instant.now(),payload)))
+                .isInstanceOf(AmqpRejectAndDontRequeueException.class);
+        assertThatThrownBy(()->listener.receive(new DomainEvent(UUID.randomUUID(),1,"payment.overdue",tenant,Instant.now(),null)))
+                .isInstanceOf(AmqpRejectAndDontRequeueException.class);
+        assertThatThrownBy(()->listener.receive(new DomainEvent(UUID.randomUUID(),1,"payment.overdue",tenant,Instant.now(),
+                mapper.valueToTree(Map.of("teamId","not-a-uuid")))))
+                .isInstanceOf(AmqpRejectAndDontRequeueException.class).hasMessage("Invalid teamId");
+        assertThatThrownBy(()->listener.receive(new DomainEvent(UUID.randomUUID(),1,"payment.overdue",tenant,Instant.now(),
+                mapper.valueToTree(Map.of("teamId",team.toString(),"recipientEmail","not-an-email")))))
+                .isInstanceOf(AmqpRejectAndDontRequeueException.class).hasMessage("Invalid recipientEmail");
+        verifyNoInteractions(service, tenants);
+    }
+    @Test void everySupportedDomainEventCreatesAScopedReminderWithValidatedRecipient() {
+        var service=mock(NotificationService.class); var tenants=mock(TenantOperations.class); var listener=new DomainNotificationListener(service,tenants);
+        Map<String,String> titles=Map.of(
+                "attendance.recorded","Suivi de presence",
+                "session.completed","Seance terminee",
+                "match.finished","Resultat du match",
+                "match.convocations.published","Nouvelle convocation",
+                "payment.received","Paiement recu",
+                "payment.overdue","Rappel de cotisation",
+                "report.published","Rapport de performance disponible");
+        UUID tenant=UUID.randomUUID(), team=UUID.randomUUID(), player=UUID.randomUUID();
+        for(var entry : titles.entrySet()) {
+            UUID eventId=UUID.randomUUID();
+            var payload=mapper.valueToTree(Map.of("teamId",team.toString(),"playerId",player.toString(),"status","LATE",
+                    "recipientEmail","parent@example.org","recipientSubject","parent-subject"));
+            listener.receive(new DomainEvent(eventId,1,entry.getKey(),tenant,Instant.now(),payload));
+            verify(service).reminder(eq(eventId),eq(team),eq(player),eq(entry.getValue()),anyString(),
+                    eq("parent-subject"),eq("parent@example.org"));
+        }
+        verify(tenants,times(titles.size())).register(tenant);
+    }
 }

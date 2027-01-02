@@ -3,9 +3,9 @@
   "command": ".\\mvnw.cmd -B -ntp clean verify",
   "java": "21.0.11",
   "mavenResult": "BUILD SUCCESS",
-  "completedAtUtc": "2027-01-02T18:36:49Z",
+  "completedAtUtc": "2027-01-02T18:57:06Z",
   "total": {
-    "tests": 186,
+    "tests": 201,
     "failures": 0,
     "errors": 0,
     "skipped": 1
@@ -49,14 +49,14 @@
     },
     {
       "module": "common-library",
-      "tests": 20,
+      "tests": 30,
       "failures": 0,
       "errors": 0,
       "skipped": 1,
       "lineCoverage": {
-        "covered": 204,
-        "missed": 68,
-        "percent": 75.0
+        "covered": 230,
+        "missed": 42,
+        "percent": 84.6
       }
     },
     {
@@ -73,14 +73,14 @@
     },
     {
       "module": "notification-service",
-      "tests": 16,
+      "tests": 21,
       "failures": 0,
       "errors": 0,
       "skipped": 0,
       "lineCoverage": {
-        "covered": 152,
-        "missed": 46,
-        "percent": 76.8
+        "covered": 162,
+        "missed": 36,
+        "percent": 81.8
       }
     },
     {
