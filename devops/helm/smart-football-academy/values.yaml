@@ -60,6 +60,18 @@ services:
     tag: latest
     port: 8086
 
+  medicalService:
+    replicaCount: 2
+    image: ghcr.io/souf11/sfa-medical-service
+    tag: latest
+    port: 8087
+
+  paymentService:
+    replicaCount: 2
+    image: ghcr.io/souf11/sfa-payment-service
+    tag: latest
+    port: 8088
+
   aiEngine:
     replicaCount: 1
     image: ghcr.io/souf11/sfa-ai-engine

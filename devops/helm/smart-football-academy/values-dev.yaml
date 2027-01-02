@@ -17,6 +17,10 @@ services:
     replicaCount: 1
   notificationService:
     replicaCount: 1
+  medicalService:
+    replicaCount: 1
+  paymentService:
+    replicaCount: 1
   aiEngine:
     replicaCount: 1
   frontend:

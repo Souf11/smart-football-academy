@@ -30,7 +30,7 @@ jobs:
         shell: cmd
         run: |
           cd frontend
-          call npm ci --prefer-offline || call npm install
+          call npm ci --prefer-offline
 
       - name: Build Angular App
         shell: cmd
