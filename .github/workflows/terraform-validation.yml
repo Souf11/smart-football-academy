@@ -24,6 +24,14 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          clean: true
+
+      - name: Ensure LF line endings for Terraform
+        shell: cmd
+        run: |
+          del /s /q devops\terraform\*.tf
+          git checkout -- devops/terraform
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
